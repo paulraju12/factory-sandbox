@@ -26,9 +26,11 @@ def main(argv=None, store=None) -> int:
         t = store.add(args.title)
         print(f"added {t['id']}: {t['title']}")
     elif args.cmd == "list":
-        for t in store.list():
+        tasks = store.list()
+        for t in tasks:
             box = "[x]" if t.get("done", False) else "[ ]"
             print(f"{box} {t['id']}. {t['title']}")
+        print(f"{len(tasks)} task{'' if len(tasks) == 1 else 's'}")
     elif args.cmd == "remove":
         try:
             store.remove(args.id)
