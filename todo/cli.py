@@ -1,4 +1,4 @@
-"""Command line: python -m todo.cli add "Buy milk" | list | remove 1"""
+"""Command line: python -m todo.cli add "Buy milk" | list | remove 1 | done 1"""
 
 import argparse
 import sys
@@ -17,6 +17,8 @@ def main(argv=None, store=None) -> int:
     sub.add_parser("list")
     r = sub.add_parser("remove")
     r.add_argument("id", type=int)
+    d = sub.add_parser("done")
+    d.add_argument("id", type=int)
     args = parser.parse_args(argv)
     store = store or TaskStore(DEFAULT_PATH)
 
@@ -25,11 +27,19 @@ def main(argv=None, store=None) -> int:
         print(f"added {t['id']}: {t['title']}")
     elif args.cmd == "list":
         for t in store.list():
-            print(f"{t['id']}. {t['title']}")
+            box = "[x]" if t.get("done", False) else "[ ]"
+            print(f"{box} {t['id']}. {t['title']}")
     elif args.cmd == "remove":
         try:
             store.remove(args.id)
             print(f"removed {args.id}")
+        except KeyError:
+            print(f"no task {args.id}", file=sys.stderr)
+            return 1
+    elif args.cmd == "done":
+        try:
+            store.done(args.id)
+            print(f"done {args.id}")
         except KeyError:
             print(f"no task {args.id}", file=sys.stderr)
             return 1

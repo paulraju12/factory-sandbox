@@ -4,7 +4,7 @@ Tiny Python to-do CLI (`todo/store.py`, `todo/cli.py`) with pytest tests in `tes
 
 ## Setup
 - Requires `uv`. Fresh checkout: `uv sync --python 3.13` (creates `.venv`).
-- Run: `uv run python -m todo.cli add "Buy milk"`, `list`, `remove <id>`.
+- Run: `uv run python -m todo.cli add "Buy milk"`, `list`, `remove <id>`, `done <id>`.
 - No dev server.
 
 ## Validation (same as `factory/checks.sh`)

@@ -21,7 +21,11 @@ class TaskStore:
         if not title:
             raise ValueError("title must not be empty")
         tasks = self._load()
-        task = {"id": max((t["id"] for t in tasks), default=0) + 1, "title": title}
+        task = {
+            "id": max((t["id"] for t in tasks), default=0) + 1,
+            "title": title,
+            "done": False,
+        }
         tasks.append(task)
         self._save(tasks)
         return task
@@ -35,3 +39,12 @@ class TaskStore:
         if len(kept) == len(tasks):
             raise KeyError(task_id)
         self._save(kept)
+
+    def done(self, task_id: int) -> dict:
+        tasks = self._load()
+        for t in tasks:
+            if t["id"] == task_id:
+                t["done"] = True
+                self._save(tasks)
+                return t
+        raise KeyError(task_id)
