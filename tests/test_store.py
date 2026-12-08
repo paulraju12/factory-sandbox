@@ -32,3 +32,64 @@ def test_cli_list(tmp_path, capsys):
     s.add("x")
     assert main(["list"], store=s) == 0
     assert "1. x" in capsys.readouterr().out
+
+
+def test_done(tmp_path):
+    s = TaskStore(tmp_path / "t.json")
+    s.add("a")
+    assert s.list()[0]["done"] is False
+    t = s.done(1)
+    assert t["done"] is True
+    assert s.list()[0]["done"] is True
+
+
+def test_done_unknown_id(tmp_path):
+    s = TaskStore(tmp_path / "t.json")
+    s.add("a")
+    with pytest.raises(KeyError):
+        s.done(99)
+
+
+def test_done_twice(tmp_path):
+    s = TaskStore(tmp_path / "t.json")
+    s.add("a")
+    s.done(1)
+    assert s.done(1)["done"] is True
+    assert s.list()[0]["done"] is True
+
+
+def test_cli_done(tmp_path, capsys):
+    s = TaskStore(tmp_path / "t.json")
+    s.add("x")
+    assert main(["done", "1"], store=s) == 0
+    assert capsys.readouterr().out == "done 1\n"
+    assert main(["done", "1"], store=s) == 0
+    assert capsys.readouterr().out == "done 1\n"
+    assert s.list()[0]["done"] is True
+
+
+def test_cli_done_unknown_id(tmp_path, capsys):
+    s = TaskStore(tmp_path / "t.json")
+    assert main(["done", "99"], store=s) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "no task 99" in captured.err
+
+
+def test_cli_list_markers(tmp_path, capsys):
+    s = TaskStore(tmp_path / "t.json")
+    s.add("Buy milk")
+    s.add("Call mum")
+    s.done(1)
+    assert main(["list"], store=s) == 0
+    assert capsys.readouterr().out == "[x] 1. Buy milk\n[ ] 2. Call mum\n"
+
+
+def test_cli_list_legacy_file(tmp_path, capsys):
+    path = tmp_path / "t.json"
+    path.write_text('[{"id": 1, "title": "old"}]')
+    before = path.read_bytes()
+    s = TaskStore(path)
+    assert main(["list"], store=s) == 0
+    assert capsys.readouterr().out == "[ ] 1. old\n"
+    assert path.read_bytes() == before

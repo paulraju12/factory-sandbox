@@ -3,4 +3,5 @@ A tiny to-do CLI used to try out an AI software factory (Claude Code sub-agents:
 ```
 uv run python -m todo.cli add "Buy milk"
 uv run python -m todo.cli list
+uv run python -m todo.cli done 1
 ```
