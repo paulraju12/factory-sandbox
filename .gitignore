@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+.venv/
+tasks.json
+.pytest_cache/
+.ruff_cache/
+/factory/jobs/
+/.worktrees/
