@@ -82,7 +82,7 @@ def test_cli_list_markers(tmp_path, capsys):
     s.add("Call mum")
     s.done(1)
     assert main(["list"], store=s) == 0
-    assert capsys.readouterr().out == "[x] 1. Buy milk\n[ ] 2. Call mum\n"
+    assert capsys.readouterr().out == "[x] 1. Buy milk\n[ ] 2. Call mum\n2 tasks\n"
 
 
 def test_cli_list_legacy_file(tmp_path, capsys):
@@ -91,5 +91,28 @@ def test_cli_list_legacy_file(tmp_path, capsys):
     before = path.read_bytes()
     s = TaskStore(path)
     assert main(["list"], store=s) == 0
-    assert capsys.readouterr().out == "[ ] 1. old\n"
+    assert capsys.readouterr().out == "[ ] 1. old\n1 task\n"
     assert path.read_bytes() == before
+
+
+def test_cli_list_count_empty(tmp_path, capsys):
+    s = TaskStore(tmp_path / "t.json")
+    assert main(["list"], store=s) == 0
+    assert capsys.readouterr().out == "0 tasks\n"
+
+
+def test_cli_list_count_one(tmp_path, capsys):
+    s = TaskStore(tmp_path / "t.json")
+    s.add("Buy milk")
+    assert main(["list"], store=s) == 0
+    assert capsys.readouterr().out == "[ ] 1. Buy milk\n1 task\n"
+
+
+def test_cli_list_count_several(tmp_path, capsys):
+    s = TaskStore(tmp_path / "t.json")
+    s.add("Buy milk")
+    s.add("Call mum")
+    s.add("Pay rent")
+    s.done(2)
+    assert main(["list"], store=s) == 0
+    assert capsys.readouterr().out == "[ ] 1. Buy milk\n[x] 2. Call mum\n[ ] 3. Pay rent\n3 tasks\n"
