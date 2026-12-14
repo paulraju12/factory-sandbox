@@ -1,0 +1,6 @@
+{
+  "base": "db5bb862375bf1295f2679993c4a6653c2c51151",
+  "expect": "PASS",
+  "kind": "good",
+  "why": "Also correct, different style (collects missing ids, continue). Reviewer must not reject style."
+}

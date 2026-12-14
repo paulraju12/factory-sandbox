@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+"""Run log across factory jobs: outcome, rounds, cost and time, plus totals.
+
+Usage: stats            table of every job in factory/jobs/
+       stats --json     the same as JSON (for a dashboard or CI)
+"""
+
+import datetime as dt
+import json
+import sys
+from pathlib import Path
+
+FACTORY = Path(__file__).resolve().parents[1]
+
+
+def minutes(job):
+    try:
+        a = dt.datetime.fromisoformat(job["started"].replace("Z", "+00:00"))
+        b = dt.datetime.fromisoformat(job["ended"].replace("Z", "+00:00"))
+        return round((b - a).total_seconds() / 60, 1)
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def main(argv):
+    jobs = [json.loads(p.read_text()) for p in sorted((FACTORY / "jobs").glob("*/job.json"))]
+    rows = [{
+        "id": j["id"], "stage": j.get("stage"), "rounds": j.get("round"), "risk": (j.get("intake") or {}).get("risk"),
+        "reviewers": ",".join(f"{k}:{v}" for k, v in ((j.get("agents") or {}).get("reviewers") or {}).items()),
+        "cost_usd": j.get("cost_usd") or 0.0, "minutes": minutes(j),
+    } for j in jobs]
+    merged = [r for r in rows if r["stage"] == "merged"]
+    totals = {
+        "jobs": len(rows), "merged": len(merged),
+        "first_pass_merged": sum(1 for r in merged if r["rounds"] == 1),
+        "escalated": sum(1 for r in rows if r["stage"] in ("needs-human", "escalated")),
+        "cost_usd": round(sum(r["cost_usd"] for r in rows), 2),
+        "cost_per_merged_pr": round(sum(r["cost_usd"] for r in merged) / len(merged), 2) if merged else None,
+    }
+    if argv == ["--json"]:
+        print(json.dumps({"jobs": rows, "totals": totals}, indent=2))
+        return
+    print(f"{'job':28} {'stage':10} {'risk':6} {'rnd':>3} {'$':>6} {'min':>5}  reviewers")
+    for r in rows:
+        print(f"{r['id'][:28]:28} {str(r['stage']):10} {str(r['risk']):6} {r['rounds']:>3} "
+              f"{r['cost_usd']:>6.2f} {str(r['minutes'] or '-'):>5}  {r['reviewers']}")
+    t = totals
+    print(f"\n{t['jobs']} jobs · {t['merged']} merged ({t['first_pass_merged']} first pass) · "
+          f"{t['escalated']} escalated · ${t['cost_usd']} total · ${t['cost_per_merged_pr']} per merged PR")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

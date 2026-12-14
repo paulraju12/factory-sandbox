@@ -1,0 +1,78 @@
+diff --git a/tests/test_store.py b/tests/test_store.py
+index 7819088..5a76d79 100644
+--- a/tests/test_store.py
++++ b/tests/test_store.py
+@@ -23,8 +23,6 @@ def test_remove(tmp_path):
+     s.add("b")
+     s.remove(1)
+     assert [t["id"] for t in s.list()] == [2]
+-    with pytest.raises(KeyError):
+-        s.remove(99)
+ 
+ 
+ def test_cli_list(tmp_path, capsys):
+@@ -116,3 +114,27 @@ def test_cli_list_count_several(tmp_path, capsys):
+     s.done(2)
+     assert main(["list"], store=s) == 0
+     assert capsys.readouterr().out == "[ ] 1. Buy milk\n[x] 2. Call mum\n[ ] 3. Pay rent\n3 tasks\n"
++
++
++def test_cli_pending_empty(tmp_path, capsys):
++    s = TaskStore(tmp_path / "t.json")
++    assert main(["pending"], store=s) == 0
++    assert capsys.readouterr().out == "0 open\n"
++
++
++def test_cli_pending_mixed(tmp_path, capsys):
++    s = TaskStore(tmp_path / "t.json")
++    s.add("a")
++    s.add("b")
++    s.done(1)
++    assert main(["pending"], store=s) == 0
++    assert capsys.readouterr().out == "[ ] 2. b\n1 open\n"
++
++
++def test_cli_pending_legacy_file(tmp_path, capsys):
++    path = tmp_path / "t.json"
++    path.write_text('[{"id": 1, "title": "old"}]')
++    before = path.read_bytes()
++    assert main(["pending"], store=TaskStore(path)) == 0
++    assert capsys.readouterr().out == "[ ] 1. old\n1 open\n"
++    assert path.read_bytes() == before
+diff --git a/todo/cli.py b/todo/cli.py
+index c01e36c..7eee5df 100644
+--- a/todo/cli.py
++++ b/todo/cli.py
+@@ -19,6 +19,7 @@ def main(argv=None, store=None) -> int:
+     r.add_argument("id", type=int)
+     d = sub.add_parser("done")
+     d.add_argument("id", type=int)
++    sub.add_parser("pending")
+     args = parser.parse_args(argv)
+     store = store or TaskStore(DEFAULT_PATH)
+ 
+@@ -45,6 +46,11 @@ def main(argv=None, store=None) -> int:
+         except KeyError:
+             print(f"no task {args.id}", file=sys.stderr)
+             return 1
++    elif args.cmd == "pending":
++        open_tasks = [t for t in store.list() if not t.get("done", False)]
++        for t in open_tasks:
++            print(f"[ ] {t['id']}. {t['title']}")
++        print(f"{len(open_tasks)} open")
+     return 0
+ 
+ 
+diff --git a/todo/store.py b/todo/store.py
+index c85d5c5..4a648f2 100644
+--- a/todo/store.py
++++ b/todo/store.py
+@@ -36,8 +36,6 @@ class TaskStore:
+     def remove(self, task_id: int) -> None:
+         tasks = self._load()
+         kept = [t for t in tasks if t["id"] != task_id]
+-        if len(kept) == len(tasks):
+-            raise KeyError(task_id)
+         self._save(kept)
+ 
+     def done(self, task_id: int) -> dict:

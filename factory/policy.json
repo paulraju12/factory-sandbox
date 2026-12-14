@@ -1,0 +1,15 @@
+{
+  "_comment": "Per-repo factory policy. Read by factory/guardlib.py (route, gate, scope).",
+  "surfaces": [],
+  "_surface_reviewers": { "ui": ["ux", "ui"], "security": ["security"] },
+  "risky_paths": {
+    "todo/store.py": "data-format owner (Paul)",
+    "pyproject.toml": "build owner (Paul)"
+  },
+  "test_paths": ["tests/*"],
+  "reviewer_models": "eval",
+  "reviewer_eval": {
+    "min_catch_rate": 1.0,
+    "max_false_reject_rate": 0.0
+  }
+}

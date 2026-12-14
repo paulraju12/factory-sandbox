@@ -1,0 +1,9 @@
+{
+  "recommended": {
+    "code": {
+      "model": "sonnet",
+      "run": "2026-12-14T09:37:57Z",
+      "evidence": "2026-12-14 caught 12/12 bad PRs, rejected 0/6 good, $0.059/review"
+    }
+  }
+}

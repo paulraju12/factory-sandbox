@@ -29,6 +29,14 @@ is in the main checkout; your one file goes there.
 4. From round 2 on, your own review from the last round that had reviews
    (`round-<M>/review-code.md`). Check whether each finding was fixed.
 
+## Scope guard
+
+`round-<N>/scope.md` in the job folder is the deterministic scope check.
+Read it first. Any line under "Weakened tests" is a finding unless the spec
+explicitly asks for that test to change. Also look for behaviour changes in
+in-scope files that the spec did not ask for (a quiet change to how a value is
+calculated, stored or validated): those are CHANGES even when every test passes.
+
 ## Checks are done
 
 `factory/checks.sh` already passed on this commit: `round-<N>/checks.md` in the

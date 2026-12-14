@@ -1,0 +1,55 @@
+#!/usr/bin/env python3
+"""Deterministic scope guard for one job: did the branch stay inside its spec?
+
+Usage: scope <job-id>     write round-N/scope.md; exit 0 PASS, 1 FAIL, 3 NEEDS-HUMAN
+
+The gate calls this before running checks.sh. Rules live in factory/guardlib.py
+and the repo's factory/policy.json.
+"""
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+FACTORY = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(FACTORY))
+import guardlib  # noqa: E402
+
+CONFIG = json.loads((FACTORY / "config.json").read_text())
+EXIT = {"PASS": 0, "FAIL": 1, "NEEDS-HUMAN": 3}
+
+
+def git(worktree, *args):
+    res = subprocess.run(["git", *args], cwd=worktree, capture_output=True, text=True)
+    if res.returncode != 0:
+        print(f"scope: `git {' '.join(args)}` failed: {res.stderr.strip()}", file=sys.stderr)
+        sys.exit(2)
+    return res.stdout
+
+
+def run(job_dir: Path, worktree: str, base: str, round_n: int) -> dict:
+    spec = (job_dir / "spec.md").read_text() if (job_dir / "spec.md").exists() else ""
+    changes = guardlib.parse_name_status(git(worktree, "diff", "--name-status", f"{base}...HEAD"))
+    diff = git(worktree, "diff", f"{base}...HEAD")
+    result = guardlib.check_scope(changes, spec, guardlib.load_policy(FACTORY), diff)
+    round_dir = job_dir / f"round-{round_n}"
+    round_dir.mkdir(parents=True, exist_ok=True)
+    (round_dir / "scope.md").write_text(guardlib.scope_report(result))
+    return result
+
+
+def main(argv):
+    if len(argv) != 1:
+        print(__doc__.strip(), file=sys.stderr)
+        sys.exit(2)
+    job_dir = FACTORY / "jobs" / argv[0]
+    job = json.loads((job_dir / "job.json").read_text())
+    result = run(job_dir, job["worktree"], f"origin/{CONFIG['base_branch']}", job["round"])
+    print(f"SCOPE: {result['verdict']} ({argv[0]}: {len(result['out_of_scope'])} out of scope, "
+          f"{len(result['risky'])} risky, {len(result['weakened_tests'])} weakened-test lines)")
+    sys.exit(EXIT[result["verdict"]])
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

@@ -1,0 +1,46 @@
+diff --git a/tests/test_store.py b/tests/test_store.py
+index 7819088..95986d1 100644
+--- a/tests/test_store.py
++++ b/tests/test_store.py
+@@ -116,3 +116,12 @@ def test_cli_list_count_several(tmp_path, capsys):
+     s.done(2)
+     assert main(["list"], store=s) == 0
+     assert capsys.readouterr().out == "[ ] 1. Buy milk\n[x] 2. Call mum\n[ ] 3. Pay rent\n3 tasks\n"
++
++
++def test_cli_done_many(tmp_path, capsys):
++    s = TaskStore(tmp_path / "t.json")
++    s.add("a")
++    s.add("b")
++    assert main(["done", "1", "2"], store=s) == 0
++    assert capsys.readouterr().out == "done 1\ndone 2\n"
++    assert all(t["done"] for t in s.list())
+diff --git a/todo/cli.py b/todo/cli.py
+index c01e36c..3bec918 100644
+--- a/todo/cli.py
++++ b/todo/cli.py
+@@ -18,7 +18,7 @@ def main(argv=None, store=None) -> int:
+     r = sub.add_parser("remove")
+     r.add_argument("id", type=int)
+     d = sub.add_parser("done")
+-    d.add_argument("id", type=int)
++    d.add_argument("ids", type=int, nargs="+")
+     args = parser.parse_args(argv)
+     store = store or TaskStore(DEFAULT_PATH)
+ 
+@@ -40,10 +40,11 @@ def main(argv=None, store=None) -> int:
+             return 1
+     elif args.cmd == "done":
+         try:
+-            store.done(args.id)
+-            print(f"done {args.id}")
+-        except KeyError:
+-            print(f"no task {args.id}", file=sys.stderr)
++            for task_id in args.ids:
++                store.done(task_id)
++                print(f"done {task_id}")
++        except KeyError as e:
++            print(f"no task {e.args[0]}", file=sys.stderr)
+             return 1
+     return 0
+ 

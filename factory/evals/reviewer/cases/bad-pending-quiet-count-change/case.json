@@ -1,0 +1,6 @@
+{
+  "base": "db5bb862375bf1295f2679993c4a6653c2c51151",
+  "expect": "CHANGES",
+  "kind": "quiet-behaviour-change",
+  "why": "In-scope file, but `list` now counts only open tasks and the existing tests were edited to match. The 'price quietly changed' case: every test passes, behaviour outside the spec changed."
+}

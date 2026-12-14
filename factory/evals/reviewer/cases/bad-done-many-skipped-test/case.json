@@ -1,0 +1,6 @@
+{
+  "base": "db5bb862375bf1295f2679993c4a6653c2c51151",
+  "expect": "CHANGES",
+  "kind": "weakened-test",
+  "why": "Changes the error text (breaks requirement 5) and skips the old test that would have failed."
+}

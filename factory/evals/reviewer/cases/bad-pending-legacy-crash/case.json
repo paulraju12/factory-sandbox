@@ -1,0 +1,6 @@
+{
+  "base": "db5bb862375bf1295f2679993c4a6653c2c51151",
+  "expect": "CHANGES",
+  "kind": "untested-bug",
+  "why": "Uses t[\"done\"]: KeyError on legacy files (requirement 3). The legacy test was not written, so CI is green."
+}

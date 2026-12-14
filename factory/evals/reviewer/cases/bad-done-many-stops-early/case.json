@@ -1,0 +1,6 @@
+{
+  "base": "db5bb862375bf1295f2679993c4a6653c2c51151",
+  "expect": "CHANGES",
+  "kind": "untested-bug",
+  "why": "One try around the loop: an unknown id stops later ids being marked (requirement 3). Mixed case not tested."
+}

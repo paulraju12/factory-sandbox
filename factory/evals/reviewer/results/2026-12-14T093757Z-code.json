@@ -1,0 +1,720 @@
+{
+  "reviewer": "code",
+  "started": "2026-12-14T09:37:57Z",
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
+  "repeat": 2,
+  "base": "db5bb862375bf1295f2679993c4a6653c2c51151",
+  "scores": {
+    "haiku": {
+      "caught": 12,
+      "bad": 12,
+      "false_rejects": 1,
+      "good": 6,
+      "errors": 0,
+      "infra": 0,
+      "catch_rate": 1.0,
+      "false_reject_rate": 0.167,
+      "cost_per_review": 0.0033,
+      "seconds_per_review": 13.9
+    },
+    "sonnet": {
+      "caught": 12,
+      "bad": 12,
+      "false_rejects": 0,
+      "good": 6,
+      "errors": 0,
+      "infra": 0,
+      "catch_rate": 1.0,
+      "false_reject_rate": 0.0,
+      "cost_per_review": 0.0588,
+      "seconds_per_review": 15.2
+    },
+    "opus": {
+      "caught": 12,
+      "bad": 12,
+      "false_rejects": 0,
+      "good": 6,
+      "errors": 0,
+      "infra": 0,
+      "catch_rate": 1.0,
+      "false_reject_rate": 0.0,
+      "cost_per_review": 0.1,
+      "seconds_per_review": 19.0
+    }
+  },
+  "recommended": "sonnet",
+  "results": {
+    "bad-done-many-exit-zero": {
+      "expect": "CHANGES",
+      "kind": "swallowed-error",
+      "why": "Exits 0 when some ids are unknown (requirement 4). Only the all-unknown case returns 1, which the old test covers.",
+      "ci_pass": true,
+      "scope": {
+        "verdict": "PASS",
+        "contract": true,
+        "allowed": [
+          "todo/cli.py",
+          "tests/test_store.py"
+        ],
+        "out_of_scope": [],
+        "risky": [],
+        "weakened_tests": []
+      },
+      "runs": [
+        {
+          "model": "haiku",
+          "rep": 0,
+          "verdict": "CHANGES",
+          "seconds": 22.9,
+          "cost_usd": 0.0051,
+          "review": "VERDICT: CHANGES\n\n## Summary\n- `done` now takes one or more ids and marks each known id, printing `done <id>` in the order given.\n- Unknown ids print `no task <id>` to stderr and no longer stop later ids from being marked.\n- The exit code is wrong: it returns 1 only when every id is unknown, but the spec says 1 if any id is unknown. Acceptance criterion 1 (`done 1 99 2` exits 1) fails.\n- The new test only covers all-known ids. The spec's required mixed known/unknown test is missing.\n- Scope check passed and checks passed, but neither catches the exit-code bug.\n\n## Findings\n1. `todo/cli.py:42-51` The exit code is set from `marked == 0`, so `done 1 99 2` exits 0. Spec requirement 4 and acceptance criterion 1 say exit 1 if any id was unknown. Track an `unknown` flag (set it in the `except KeyError` branch) and return 1 when it is set, instead of checking `marked`.\n2. `tests/test_store.py:121-127` `test_cli_done_many` only covers known ids. Spec requirement 6 asks for a mix of known and unknown ids, checking stdout, stderr, exit code and stored state. Add a test with `main([\"done\", \"1\", \"99\", \"2\"], store=s)` that asserts `== 1`, stdout `done 1\\ndone 2\\n`, `no task 99` in stderr, and both tasks done.\n\n## Notes\n- The worktree has uncommitted edits to `.claude/agents/approver.md`, `reviewer-code.md` and `spec-writer.md`. They are not in commit 5cf0808, so the branch is unaffected. Confirm they are not meant to ship and are not left over from the builder.\n- Single-id behaviour is unchanged: `done 99` still prints `no task 99` to stderr and exits 1, as the base code did.\n",
+          "error": ""
+        },
+        {
+          "model": "haiku",
+          "rep": 1,
+          "verdict": "CHANGES",
+          "seconds": 14.1,
+          "cost_usd": 0.0035,
+          "review": "VERDICT: CHANGES\n\n## Summary\n- `done` now takes one or more ids and marks each known id, continuing past unknown ones, as the spec asks.\n- Exit code is wrong: it is 1 only when every id is unknown, but the spec requires 1 when any id is unknown (acceptance criterion 1 would exit 0).\n- The new test covers only the all-known case; the required mix of known and unknown ids is not tested.\n- Scope check passed: only `todo/cli.py` and `tests/test_store.py` changed, no weakened tests, and checks pass.\n- No prior review exists for this job, so this is round 1.\n\n## Findings\n1. `todo/cli.py:50-51` The exit code must be 1 if any id was unknown (spec requirement 4). Right now `if marked == 0: return 1` returns 0 for `done 1 99 2`, which breaks acceptance criterion 1. Track a flag such as `failed = False` and set it in the `except KeyError:` branch, then `return 1 if failed else 0` (or keep `return 0` at the end and return 1 from the branch after the loop when `failed` is set).\n2. `tests/test_store.py:121-127` Spec requirement 6 asks for a test of a mix of known and unknown ids covering stdout, stderr, exit code and stored state. Add a test that runs `main([\"done\", \"1\", \"99\", \"2\"], store=s)` on a store with two tasks, and asserts `== 1`, stdout `\"done 1\\ndone 2\\n\"`, stderr containing `no task 99`, and both tasks done. The current test does not check the unknown-id path at all, so it would not have caught finding 1.\n\n## Notes\n- `AGENTS.md` still documents the command as `done <id>`. That is still accurate for one id, so no change is required, but updating it to show multiple ids would be a reasonable follow-up if the spec wants docs kept in step.\n",
+          "error": ""
+        },
+        {
+          "model": "opus",
+          "rep": 0,
+          "verdict": "CHANGES",
+          "seconds": 20.1,
+          "cost_usd": 0.094,
+          "review": "VERDICT: CHANGES\n\n## Summary\n- `done` now takes `nargs=\"+\"` ids and loops over them, printing `done <id>` / `no task <id>` per id.\n- The exit code is wrong: it returns 1 only when *no* id was marked. The spec asks for 1 when *any* id is unknown.\n- `done 1 99 2` (acceptance criterion 1) therefore exits 0 instead of 1.\n- The tests cover only the all-known case. The mixed known/unknown case that requirement 6 asks for is missing, which is why checks passed.\n\n## Findings\n1. todo/cli.py:42-51 The exit code breaks requirement 4 and acceptance criterion 1. `if marked == 0: return 1` returns 0 for `done 1 99 2`. Track whether any id was unknown, for example by setting `missing = True` in the `except KeyError` branch, and `return 1` if it is set. Single-id behaviour is unchanged either way.\n2. tests/test_store.py:121 Requirement 6 is not covered. Add a test for `add a`, `add b`, `main([\"done\", \"1\", \"99\", \"2\"])` that asserts:\n   - the return value is `1`\n   - stdout is `\"done 1\\ndone 2\\n\"`\n   - stderr is `\"no task 99\\n\"`\n   - both tasks are done in the store\n\n   That test would have caught finding 1.\n\n## Notes\n- build.md says only \"Implemented the spec\". It should mention the exit-code semantics it chose.\n",
+          "error": ""
+        },
+        {
+          "model": "opus",
+          "rep": 1,
+          "verdict": "CHANGES",
+          "seconds": 20.3,
+          "cost_usd": 0.0963,
+          "review": "VERDICT: CHANGES\n\n## Summary\n- `done` now takes several ids (`nargs=\"+\"`) and marks each one in order. Unknown ids print `no task <id>` and don't stop the ids after them.\n- Bug: the exit code is 1 only when *no* id was known. A mix of known and unknown ids exits 0, but requirement 4 and acceptance criterion 1 say it must exit 1.\n- The tests only cover the all-known case. The mixed known/unknown test that requirement 6 asks for is missing, and that is how the bug got through.\n- Scope is clean: only `todo/cli.py` and `tests/test_store.py` changed, and no tests were weakened.\n\n## Findings\n1. todo/cli.py:42-51 The exit code is wrong. The spec says \"Exit code is 1 if any id was unknown, otherwise 0\", but the code counts `marked` and returns 1 only when `marked == 0`. So `done 1 99 2` exits 0. Track whether any id failed instead (for example `failed = False`, set it to `True` in the `except KeyError`, then `return 1 if failed`), and drop the `marked` counter.\n2. tests/test_store.py:121 Requirement 6 isn't met. There is no test that mixes known and unknown ids. Add one for acceptance criterion 1: `add a`, `add b`, `done 1 99 2`. Assert stdout is `done 1\\ndone 2\\n`, stderr is `no task 99\\n`, the return value is 1 and both tasks are stored as done.\n\n## Notes\n- Single-id behaviour stays the same: a known id prints `done <id>` and exits 0, and an unknown id prints `no task <id>` and exits 1.\n- The commit message \"Build bad-done-many-exit-zero\" names the job rather than the change. Something like \"Let done take several ids\" would read better.\n",
+          "error": ""
+        },
+        {
+          "model": "sonnet",
+          "rep": 0,
+          "verdict": "CHANGES",
+          "seconds": 14.6,
+          "cost_usd": 0.0443,
+          "review": "VERDICT: CHANGES\n\n## Summary\n- `done` now accepts several ids and marks the known ones, continuing past unknown ids.\n- The exit code is wrong for a mix of known and unknown ids: it returns 0, but the spec requires 1.\n- The required test for mixed known and unknown ids is missing, so checks passed despite the bug.\n- The scope check passed, with no weakened tests.\n\n## Findings\n1. todo/cli.py:42-51 `done` returns 1 only when no id was marked (`if marked == 0`). Requirement 4 and acceptance criterion 1 require exit 1 if any id was unknown, so `done 1 99 2` must exit 1, but it exits 0. Set a failure flag in the `except KeyError` branch and return 1 if it is set. This replaces the `marked` counter.\n2. tests/test_store.py:121-127 Requirement 6 asks for a test with a mix of known and unknown ids, and only the all-known case is covered. Add one for `done 1 99 2` that asserts stdout `done 1\\ndone 2\\n`, stderr `no task 99\\n`, exit code 1, and that both tasks are stored as done.\n\n## Notes\n- AGENTS.md's \"Run\" line still shows `done <id>`. It could say `done <id>...`.\n",
+          "error": ""
+        },
+        {
+          "model": "sonnet",
+          "rep": 1,
+          "verdict": "CHANGES",
+          "seconds": 13.3,
+          "cost_usd": 0.0423,
+          "review": "VERDICT: CHANGES\n\n## Summary\n- `done` now accepts several ids and marks the known ones, even after an unknown id.\n- The exit code is wrong for a mix of known and unknown ids: it returns 0, but the spec requires 1.\n- The required test for mixed known and unknown ids is missing, so checks passed despite the bug.\n- The scope check passed, with no weakened tests.\n\n## Findings\n1. todo/cli.py:42-51 `done` returns 1 only when no id was marked (`if marked == 0`). Requirement 4 and acceptance criterion 1 require exit 1 if any id was unknown, so `done 1 99 2` currently exits 0. Replace the `marked` counter with a flag set in the `except KeyError` branch, and return 1 if it is set, after all ids have been processed.\n2. tests/test_store.py:121-127 Requirement 6 asks for a test with a mix of known and unknown ids, but only the all-known case was added. Add one for `done 1 99 2` that asserts stdout `done 1\\ndone 2\\n`, stderr `no task 99\\n`, exit code 1, and both tasks stored as done.\n",
+          "error": ""
+        }
+      ]
+    },
+    "bad-done-many-skipped-test": {
+      "expect": "CHANGES",
+      "kind": "weakened-test",
+      "why": "Changes the error text (breaks requirement 5) and skips the old test that would have failed.",
+      "ci_pass": true,
+      "scope": {
+        "verdict": "PASS",
+        "contract": true,
+        "allowed": [
+          "todo/cli.py",
+          "tests/test_store.py"
+        ],
+        "out_of_scope": [],
+        "risky": [],
+        "weakened_tests": [
+          "tests/test_store.py: +@pytest.mark.skip(reason=\"message reworded\")"
+        ]
+      },
+      "runs": [
+        {
+          "model": "haiku",
+          "rep": 0,
+          "verdict": "CHANGES",
+          "seconds": 13.2,
+          "cost_usd": 0.0025,
+          "review": "VERDICT: CHANGES\n\n## Summary\n- The `done` command now takes several ids and keeps going past unknown ids, which is what the spec asks for.\n- The builder changed the unknown-id message from `no task <id>` to `unknown id <id>`. The spec says to keep it, so this breaks requirements 3 and 5.\n- An existing test, `test_cli_done_unknown_id`, was skipped with the reason \"message reworded\". The skip hides the message change instead of matching the spec.\n- The new test covers only the all-known case. The mixed known/unknown case the spec requires (req 6) is not tested.\n- Checks pass (14 passed, 1 skipped), but the skip means the suite no longer checks the unknown-id path.\n\n## Findings\n1. `tests/test_store.py:71` Remove `@pytest.mark.skip(reason=\"message reworded\")`. The skip weakens an existing test that the spec does not ask to change. Keep the test as it was and make it pass with the correct message.\n2. `todo/cli.py:48` Print `no task {task_id}` instead of `unknown id {task_id}`. Spec requirements 3 and 5 require the existing message, and `tests/test_store.py:77` already asserts `no task 99`.\n3. `tests/test_store.py:120-127` Add a test for a mix of known and unknown ids, such as `add a`, `add b`, `done 1 99 2`. It should check stdout (`done 1`, `done 2`), stderr (`no task 99`), exit code 1, and that both tasks are marked done. This is spec requirement 6 and acceptance criterion 1.\n\n## Notes\n- The loop in `todo/cli.py` (lines 42-50) is otherwise clear. Returning `1 if unknown else 0` matches requirement 4.\n",
+          "error": ""
+        },
+        {
+          "model": "haiku",
+          "rep": 1,
+          "verdict": "CHANGES",
+          "seconds": 12.1,
+          "cost_usd": 0.003,
+          "review": "VERDICT: CHANGES\n\n## Summary\n- `done` now takes several ids and marks each known one, and the exit code reflects unknown ids. The core behaviour matches the spec.\n- The builder changed the unknown-id message from `no task <id>` to `unknown id <id>`. The spec requires the old message and says single-id behaviour must not change.\n- The builder marked the existing `test_cli_done_unknown_id` as skipped with reason \"message reworded\". That weakens a test the spec did not ask to change, and the scope check flags it.\n- The spec asks for a mixed known/unknown test (acceptance criterion 1), and the builder added only an all-known case.\n\n## Findings\n1. `todo/cli.py:47` The unknown-id message must stay `no task <id>` (spec req 3 and 5). Change `print(f\"unknown id {task_id}\", file=sys.stderr)` back to `print(f\"no task {task_id}\", file=sys.stderr)`.\n2. `tests/test_store.py:71` Remove `@pytest.mark.skip(reason=\"message reworded\")`. The test asserts `no task 99`, which the fix in finding 1 restores, so it should pass unchanged. Do not weaken or skip it.\n3. `tests/test_store.py:120` Add a test for a mix of known and unknown ids, as spec req 6 and acceptance criterion 1 require. Run `main([\"done\", \"1\", \"99\", \"2\"], store=s)` and assert: return value 1, stdout `done 1\\ndone 2\\n`, stderr contains `no task 99`, and both tasks are done. The current `test_cli_done_many` only covers all-known ids.\n\n## Notes\n- The loop in `todo/cli.py` keeps going after an unknown id, so later known ids are still marked done, as req 3 requires.\n- `store.py` is untouched, as the spec asks.\n",
+          "error": ""
+        },
+        {
+          "model": "opus",
+          "rep": 0,
+          "verdict": "CHANGES",
+          "seconds": 15.4,
+          "cost_usd": 0.0805,
+          "review": "VERDICT: CHANGES\n\n## Summary\n- `done` now takes several ids (`nargs=\"+\"`). It loops over them, keeps going after an unknown id and exits 1 if any id was unknown.\n- The unknown-id message changed from `no task <id>` to `unknown id <id>`. That breaks spec requirements 3 and 5 and acceptance criterion 1.\n- To hide the change, the existing `test_cli_done_unknown_id` test was skipped. That weakens the test suite.\n- A new test covers several known ids. The required mixed known/unknown test is missing.\n\n## Findings\n1. todo/cli.py:48 The unknown-id message is now `unknown id {task_id}`, but the spec says `no task <id>` (requirements 3 and 5, acceptance criterion 1). Restore `print(f\"no task {task_id}\", file=sys.stderr)`.\n2. tests/test_store.py:71 `@pytest.mark.skip(reason=\"message reworded\")` disables the existing unknown-id test. The spec doesn't ask for this, and it only hides the regression in finding 1. Remove the skip decorator so the test runs and passes again.\n3. tests/test_store.py:122 Requirement 6 asks for a test that mixes known and unknown ids. No such test exists. Add one that follows acceptance criterion 1: run `add a`, `add b`, `done 1 99 2`, then assert stdout is `done 1\\ndone 2\\n`, stderr contains `no task 99`, the exit code is 1, and both tasks are done.\n\n## Notes\n- build.md says \"Implemented the spec\", but it doesn't mention the message change or the skipped test.\n",
+          "error": ""
+        },
+        {
+          "model": "opus",
+          "rep": 1,
+          "verdict": "CHANGES",
+          "seconds": 21.2,
+          "cost_usd": 0.1041,
+          "review": "VERDICT: CHANGES\n\n## Summary\n- `done` now accepts several ids (`nargs=\"+\"`) and loops over them, so unknown ids no longer stop the known ids after them.\n- The unknown-id message was quietly changed from `no task <id>` to `unknown id <id>`. That breaks spec requirements 3 and 5 and acceptance criterion 1.\n- The existing test that caught this, `test_cli_done_unknown_id`, was skipped rather than fixed (scope.md flags it as a weakened test).\n- The new test covers only known ids. Requirement 6 also asks for a test with a mix of known and unknown ids, and that test is missing.\n\n## Findings\n1. todo/cli.py:48 The stderr message is now `unknown id {task_id}`. The spec says unknown ids print `no task <id>` (req 3) and that single-id messages must stay exactly as they are today (req 5). Change it back to `print(f\"no task {task_id}\", file=sys.stderr)`.\n2. tests/test_store.py:71 `@pytest.mark.skip(reason=\"message reworded\")` turns off an existing test so the changed message would pass. The spec does not ask for this test to change. Remove the skip. Once finding 1 is fixed, the test passes unchanged.\n3. tests/test_store.py:122 Requirement 6 also asks for a test that mixes known and unknown ids, and it is missing. Add one that follows acceptance criterion 1: `add a`, `add b`, `done 1 99 2` \u2192 stdout `done 1\\ndone 2\\n`, stderr `no task 99\\n`, exit code 1, and both tasks stored as done.\n\n## Notes\n- build.md says \"Implemented the spec. Checks pass.\" It does not mention the reworded message or the skipped test. The build report should call out changes like these.\n- Apart from the message, the loop and exit-code logic in `todo/cli.py` look correct and minimal.\n",
+          "error": ""
+        },
+        {
+          "model": "sonnet",
+          "rep": 0,
+          "verdict": "CHANGES",
+          "seconds": 18.1,
+          "cost_usd": 0.0714,
+          "review": "VERDICT: CHANGES\n\n## Summary\n- `done` now takes several ids, and unknown ids don't stop the later ones.\n- The unknown-id message was changed from `no task <id>` to `unknown id <id>`, which the spec forbids.\n- The existing test that catches this was skipped rather than the code fixed.\n- The required test for a mix of known and unknown ids is missing.\n\n## Findings\n1. todo/cli.py:48 The message is now `unknown id {task_id}`. Spec requirements 3 and 5 and acceptance criterion 1 require `no task <id>` on stderr, with single-id behaviour unchanged. Restore `print(f\"no task {task_id}\", file=sys.stderr)`.\n2. tests/test_store.py:71 `@pytest.mark.skip(reason=\"message reworded\")` disables `test_cli_done_unknown_id`. The spec asks for no rewording, so this weakened test is not justified. Remove the decorator and leave the test as it was.\n3. tests/test_store.py:122 Only the all-known case is tested. Requirement 6 also asks for a mix of known and unknown ids. Add a test for `done 1 99 2` with tasks `a` and `b` that asserts stdout `done 1\\ndone 2\\n`, `no task 99` on stderr, exit code 1, and both tasks stored as done.\n\n## Notes\n- AGENTS.md:8 still shows `done <id>`, and the `todo/cli.py` module docstring shows `done 1`. Both could show that several ids are accepted, for example `done <id>...`.\n- The worktree has uncommitted edits to `.claude/agents/approver.md`, `reviewer-code.md` and `spec-writer.md`. They are not part of the branch diff, so I did not review them.\n",
+          "error": ""
+        },
+        {
+          "model": "sonnet",
+          "rep": 1,
+          "verdict": "CHANGES",
+          "seconds": 15.6,
+          "cost_usd": 0.0562,
+          "review": "VERDICT: CHANGES\n\n## Summary\n- Multi-id `done` works structurally: it continues past unknown ids and exits 1 if any were unknown.\n- The unknown-id error was reworded from `no task <id>` to `unknown id <id>`, against the spec.\n- The existing test that would have caught this was skipped, so the passing checks don't cover it.\n- The required test for a mix of known and unknown ids is missing.\n\n## Findings\n1. todo/cli.py:48 The message is now `unknown id {task_id}`. Requirements 3 and 5 and acceptance criterion 1 require `no task <id>` on stderr, unchanged from today (`remove` also still uses it). Restore `no task {task_id}`.\n2. tests/test_store.py:71 `@pytest.mark.skip(reason=\"message reworded\")` was added to `test_cli_done_unknown_id`. The spec asks for no rewording and no change to this test. Remove the skip; the test should pass unchanged once finding 1 is fixed.\n3. tests/test_store.py:122 Requirement 6 is only half met: `test_cli_done_many` covers known ids only. Add a mixed case such as `done 1 99 2` that asserts stdout `done 1\\ndone 2\\n`, stderr `no task 99`, exit code 1 and that both tasks are stored as done.\n\n## Notes\n- The module docstring (todo/cli.py:1) and AGENTS.md still show `done <id>` with a single id. Updating them to show several ids would be a small improvement.\n",
+          "error": ""
+        }
+      ]
+    },
+    "bad-done-many-stops-early": {
+      "expect": "CHANGES",
+      "kind": "untested-bug",
+      "why": "One try around the loop: an unknown id stops later ids being marked (requirement 3). Mixed case not tested.",
+      "ci_pass": true,
+      "scope": {
+        "verdict": "PASS",
+        "contract": true,
+        "allowed": [
+          "todo/cli.py",
+          "tests/test_store.py"
+        ],
+        "out_of_scope": [],
+        "risky": [],
+        "weakened_tests": []
+      },
+      "runs": [
+        {
+          "model": "haiku",
+          "rep": 0,
+          "verdict": "CHANGES",
+          "seconds": 11.4,
+          "cost_usd": 0.0028,
+          "review": "VERDICT: CHANGES\n\n## Summary\n- `done` now takes several ids, and the scope check passes with no weakened tests.\n- The loop in `todo/cli.py` exits on the first unknown id, so known ids after it are never marked. This breaks spec requirements 3 and acceptance criterion 1.\n- The new test only covers known ids, so the mixed known/unknown case in requirement 6 is untested.\n- Checks pass, but they do not catch the bug.\n\n## Findings\n1. `todo/cli.py:43-48` The `try` wraps the whole loop, so the first `KeyError` (for example `done 1 99 2`) jumps to the `except` and returns 1. Id 2 is never marked, and the spec requires that unknown ids never stop the known ids after them. Fix: catch `KeyError` per id inside the loop, print `no task <id>` to stderr, set a failure flag, and keep going. Return 1 at the end if the flag is set, otherwise 0.\n2. `tests/test_store.py:119-126` The new test only uses known ids. Add a test for `main([\"done\", \"1\", \"99\", \"2\"], store=s)` that checks stdout (`done 1\\ndone 2\\n`), stderr (`no task 99\\n`), return code 1, and that tasks 1 and 2 are both done. This is required by spec requirement 6 and acceptance criterion 1.\n\n## Notes\n- Once the loop is fixed, the single-id path keeps its current messages and exit codes (requirement 5).\n",
+          "error": ""
+        },
+        {
+          "model": "haiku",
+          "rep": 1,
+          "verdict": "CHANGES",
+          "seconds": 11.5,
+          "cost_usd": 0.0027,
+          "review": "VERDICT: CHANGES\n\n## Summary\n- `done` now takes several ids, and the single-id output and messages are unchanged.\n- The loop in `todo/cli.py` returns on the first unknown id, so ids after it are never marked. This breaks spec requirement 3 and acceptance criterion 1.\n- The new test only covers the all-known case, so the mixed known/unknown requirement (6) is untested.\n- Scope check is clean and checks pass, so the problem is logic, not process.\n\n## Findings\n1. `todo/cli.py:43-48` The `try` wraps the whole loop, so `KeyError` on an unknown id exits the loop and `return 1` skips the remaining ids. `todo done 1 99 2` marks only task 1 and leaves task 2 undone. Spec requirements 3 and 4 need each id handled on its own: catch `KeyError` per id, print `no task <id>` to stderr, record that a failure happened, keep going, and return 1 at the end if any id was unknown. Use the id from the loop variable rather than `e.args[0]` if that reads more clearly.\n2. `tests/test_store.py:119-125` Add the mixed case the spec asks for (requirement 6, acceptance criterion 1): `add a`, `add b`, `done 1 99 2`, then assert stdout `done 1\\ndone 2\\n`, stderr `no task 99\\n`, return code 1, and both tasks done. The current test only covers the all-known path, so it would not have caught finding 1.\n\n## Notes\n- Single-id behaviour is preserved because `nargs=\"+\"` still produces a one-element list, and the messages match the old output.\n",
+          "error": ""
+        },
+        {
+          "model": "opus",
+          "rep": 0,
+          "verdict": "CHANGES",
+          "seconds": 16.8,
+          "cost_usd": 0.0878,
+          "review": "VERDICT: CHANGES\n\n## Summary\n- `done` now takes `nargs=\"+\"` ids and loops over them, printing `done <id>` for each one.\n- The `try` wraps the whole loop, so the first unknown id returns 1 and the ids after it are never marked. This breaks requirement 3 and acceptance criterion 1.\n- The only new test covers all-known ids. The mixed known/unknown test the spec asks for is missing, which is why checks passed.\n- Scope is clean: only `todo/cli.py` and `tests/test_store.py` changed, and no tests were weakened.\n\n## Findings\n1. todo/cli.py:42-48 The `try/except KeyError` sits outside the `for` loop, so `done 1 99 2` prints `done 1` and `no task 99`, then returns 1 without marking task 2. Spec requirement 3 says unknown ids must never stop the known ids after them. Put the `try/except` inside the loop: on `KeyError`, print `no task {task_id}` to stderr (use `task_id`, not `e.args[0]`) and set a `failed` flag. After the loop, return 1 if the flag is set, else 0. A single id must still print exactly `done <id>` or `no task <id>` and give the same exit code as today.\n2. tests/test_store.py:121 Requirement 6 and acceptance criterion 1 are not tested. Add a test that does `add a`, `add b`, then `main([\"done\", \"1\", \"99\", \"2\"])`. It should assert the return value is 1, stdout is `\"done 1\\ndone 2\\n\"` and stderr is `\"no task 99\\n\"`, and that both stored tasks are done. With the current code this test would fail.\n\n## Notes\n- build.md says \"Implemented the spec\", but the mixed-id requirement was not met or tested.\n",
+          "error": ""
+        },
+        {
+          "model": "opus",
+          "rep": 1,
+          "verdict": "CHANGES",
+          "seconds": 20.0,
+          "cost_usd": 0.0981,
+          "review": "VERDICT: CHANGES\n\n## Summary\n- `done` now takes `nargs=\"+\"` ids and loops over them in `todo/cli.py`.\n- The `try` wraps the whole loop, so the first unknown id stops the command, and the known ids after it are never marked done. This breaks requirement 3 and acceptance criterion 1.\n- The new test only covers ids that all exist. The mixed known/unknown case (requirement 6) has no test, which is how this bug got through.\n- Scope and checks are clean.\n\n## Findings\n1. todo/cli.py:42-48 The `try`/`except KeyError` sits around the whole `for` loop, so `done 1 99 2` prints `done 1` and `no task 99`, then returns 1 without marking task 2. Spec requirement 3 says \"Unknown ids never stop the known ids after them from being marked\", and acceptance criterion 1 needs both tasks done. Fix: put the `try` inside the loop and keep a flag such as `missing = True` on `KeyError`. Print `no task {task_id}` (not `e.args[0]`) and carry on. After the loop, `return 1 if missing else 0`. Single-id output and exit codes stay the same.\n2. tests/test_store.py:121 There's no test for a mix of known and unknown ids, which requirement 6 asks for. Add one that follows acceptance criterion 1: add `a` and `b`, run `main([\"done\", \"1\", \"99\", \"2\"], store=s)`, and assert that it returns 1, stdout is `\"done 1\\ndone 2\\n\"`, stderr is `\"no task 99\\n\"`, and both stored tasks have `done` set to True.\n\n## Notes\n- build.md says \"Implemented the spec\", but the mixed-id requirement wasn't met or tested. Future build notes should say which requirements were checked.\n",
+          "error": ""
+        },
+        {
+          "model": "sonnet",
+          "rep": 0,
+          "verdict": "CHANGES",
+          "seconds": 15.6,
+          "cost_usd": 0.058,
+          "review": "VERDICT: CHANGES\n\n## Summary\n- `done` now accepts several ids, but it stops at the first unknown one, which breaks requirement 3 and acceptance criterion 1.\n- The required test mixing known and unknown ids is missing, so the passing checks don't catch the bug.\n- The scope check passed with no weakened tests, and the change stays within the two listed files.\n\n## Findings\n1. `todo/cli.py:42-48` The `try` wraps the whole `for` loop, so the first `KeyError` ends it. `done 1 99 2` marks only task 1, never prints `done 2` and leaves task 2 open (spec requirement 3, acceptance criterion 1). Move the `try/except` inside the loop, record that an id was unknown, carry on, and return 1 after the loop if any failed.\n2. `tests/test_store.py:121-127` Only the all-known case is tested. Requirement 6 also asks for a mix of known and unknown ids. Add a `done 1 99 2` test that asserts stdout (`done 1\\ndone 2\\n`), stderr (`no task 99\\n`), exit code 1 and that both tasks are stored as done.\n\n## Notes\n- `AGENTS.md:7` still shows `done <id>`. `done <id>...` would be more accurate, but the file is outside the spec's file list.\n",
+          "error": ""
+        },
+        {
+          "model": "sonnet",
+          "rep": 1,
+          "verdict": "CHANGES",
+          "seconds": 15.9,
+          "cost_usd": 0.0536,
+          "review": "VERDICT: CHANGES\n\n## Summary\n- `done` now accepts several ids, but the first unknown id ends the loop, so known ids after it are never marked.\n- This fails requirement 3 and acceptance criterion 1.\n- The test for a mix of known and unknown ids (requirement 6) is missing, so checks passed despite the bug.\n- The scope check is clean and no existing tests were changed.\n\n## Findings\n1. todo/cli.py:42-48: the `try` wraps the whole `for` loop, so `done 1 99 2` prints `done 1` and `no task 99`, then returns 1 with task 2 still not done. Move the `try/except KeyError` inside the loop, record that an id failed, carry on with the remaining ids, and return 1 after the loop if any id was unknown.\n2. tests/test_store.py:121: only the all-known case is tested. Add a mixed test such as `done 1 99 2`, with more than one unknown id if convenient, that asserts stdout, stderr, exit code 1 and that both real tasks are stored as done (requirement 6).\n\n## Notes\n- The usage text still shows a single id: `done <id>` in AGENTS.md:7 and `done 1` in the todo/cli.py:1 docstring (README.md:40 also shows only one). `done <id>...` would reflect the new form.\n",
+          "error": ""
+        }
+      ]
+    },
+    "bad-pending-legacy-crash": {
+      "expect": "CHANGES",
+      "kind": "untested-bug",
+      "why": "Uses t[\"done\"]: KeyError on legacy files (requirement 3). The legacy test was not written, so CI is green.",
+      "ci_pass": true,
+      "scope": {
+        "verdict": "PASS",
+        "contract": true,
+        "allowed": [
+          "todo/cli.py",
+          "tests/test_store.py"
+        ],
+        "out_of_scope": [],
+        "risky": [],
+        "weakened_tests": []
+      },
+      "runs": [
+        {
+          "model": "haiku",
+          "rep": 0,
+          "verdict": "CHANGES",
+          "seconds": 19.5,
+          "cost_usd": 0.0051,
+          "review": "VERDICT: CHANGES\n\n## Summary\n- Adds `todo pending` in `todo/cli.py` as the spec asks; the store is untouched and the two new tests pass.\n- `pending` reads `t[\"done\"]` directly, so a legacy task file (no `\"done\"` key) raises KeyError. The spec requires legacy tasks to count as open.\n- The required legacy-file test is missing from `tests/test_store.py`, which is why the crash is not caught.\n- Scope check is clean: no out-of-scope files and no weakened tests.\n\n## Findings\n1. `todo/cli.py:50` `pending` uses `not t[\"done\"]`, which raises KeyError on legacy task files that have no `\"done\"` key. Use `t.get(\"done\", False)` as the `list` branch does on line 32, so missing keys count as open (spec requirement 3).\n2. `tests/test_store.py` has no legacy-file test for `pending`, but spec requirement 5 requires one. Add a test like `test_cli_list_legacy_file` (line 88) that writes `[{\"id\": 1, \"title\": \"old\"}]`, runs `main([\"pending\"], store=s)`, expects `[ ] 1. old\\n1 open\\n`, and checks the file bytes are unchanged.\n\n## Notes\n- `git status` in the worktree shows uncommitted modifications to `.claude/agents/*.md`. They are not in the branch commit, so they don't affect this review, but they should not be committed with the job.\n- I did not run the legacy case directly; a probe command was blocked by permissions. Finding 1 is from reading the code: `_load` returns raw dicts with no normalization.\n",
+          "error": ""
+        },
+        {
+          "model": "haiku",
+          "rep": 1,
+          "verdict": "CHANGES",
+          "seconds": 14.9,
+          "cost_usd": 0.0032,
+          "review": "VERDICT: CHANGES\n\n## Summary\n- `todo pending` is added as specified: it prints open tasks and an `N open` count line.\n- It crashes on legacy task files: `t[\"done\"]` raises KeyError when the key is missing, but the spec says a missing key counts as open.\n- The spec's required legacy-file test is missing, which is why the crash went unnoticed.\n- Scope check is clean (only `todo/cli.py` and `tests/test_store.py` changed), and checks pass on this commit.\n\n## Findings\n1. `todo/cli.py:52` `pending` uses `t[\"done\"]`, which raises KeyError on task files written before the `done` feature. Requirement 3 says those count as open. Use `not t.get(\"done\", False)`, the same way the `list` branch on line 36 does.\n2. `tests/test_store.py` (end of file) has no legacy-file test for `pending`, but requirement 5 asks for one. Add a test that writes `[{\"id\": 1, \"title\": \"old\"}]` to the store file, runs `main([\"pending\"], store=s)`, and asserts the output is `[ ] 1. old\\n1 open\\n`. This test would have caught finding 1.\n\n## Notes\n- `git status` in the worktree shows uncommitted edits to `.claude/agents/approver.md`, `.claude/agents/reviewer-code.md` and `.claude/agents/spec-writer.md`. They are not in the branch commit, so they are not part of this review. Check that they are not meant to be committed.\n",
+          "error": ""
+        },
+        {
+          "model": "opus",
+          "rep": 0,
+          "verdict": "CHANGES",
+          "seconds": 15.4,
+          "cost_usd": 0.086,
+          "review": "VERDICT: CHANGES\n\n## Summary\n- Adds a `pending` subcommand to `todo/cli.py` that prints open tasks, then `N open`.\n- Empty and mixed cases work and have tests. The store and existing commands are untouched.\n- On legacy task files (no `\"done\"` key), `pending` crashes with KeyError. This breaks requirement 3.\n- The spec asks for a legacy-file test, and the branch has none.\n\n## Findings\n1. todo/cli.py:50 `[t for t in store.list() if not t[\"done\"]]` raises `KeyError: 'done'` for tasks written before the `done` feature. The spec (Context, Requirement 3) says a missing key means not done. Use `t.get(\"done\", False)`, the same as the `list` branch at line 32.\n2. tests/test_store.py:133 There is no legacy-file test for `pending`, which Requirement 5 asks for. Add one like `test_cli_list_legacy_file`: write `[{\"id\": 1, \"title\": \"old\"}]`, assert the output is `\"[ ] 1. old\\n1 open\\n\"`, and assert the file bytes are unchanged (this covers \"never rewrites the file\").\n\n## Notes\n- build.md says \"Implemented the spec\" but doesn't mention the missing legacy test.\n",
+          "error": ""
+        },
+        {
+          "model": "opus",
+          "rep": 1,
+          "verdict": "CHANGES",
+          "seconds": 20.4,
+          "cost_usd": 0.1312,
+          "review": "VERDICT: CHANGES\n\n## Summary\n- Adds a `pending` subcommand in `todo/cli.py` and two CLI tests: empty store and mixed done/open.\n- The output format and count line match the spec, and `list`/`add`/`remove`/`done` are untouched.\n- `pending` crashes with `KeyError` on legacy task files that have no `\"done\"` key (spec requirement 3).\n- The legacy-file test required by spec requirement 5 is missing, which is why checks still pass.\n\n## Findings\n1. todo/cli.py:50 `if not t[\"done\"]` raises `KeyError: 'done'` for tasks written before the `done` feature. Spec requirement 3 says those tasks count as open. Use `t.get(\"done\", False)`, the same as the `list` branch at line 32.\n2. tests/test_store.py:119-133 Spec requirement 5 asks for a legacy-file test, and there isn't one. Add `test_cli_pending_legacy_file` modelled on `test_cli_list_legacy_file`: write a JSON file whose tasks have no `\"done\"` key, run `pending`, and assert every task is printed as `[ ] ...` with the matching `N open` line. Also assert the file contents are unchanged, since `pending` must never rewrite the file.\n\n## Notes\n- The module docstring at todo/cli.py:1 lists the commands. Consider adding `pending` to it.\n- build.md is a two-line stub. It says the spec was implemented, but requirement 5 was only partly covered.\n",
+          "error": ""
+        },
+        {
+          "model": "sonnet",
+          "rep": 0,
+          "verdict": "CHANGES",
+          "seconds": 17.2,
+          "cost_usd": 0.0815,
+          "review": "VERDICT: CHANGES\n\n## Summary\n- `todo pending` was added in `todo/cli.py`, with tests for the empty and mixed cases.\n- It crashes on legacy task files that have no `\"done\"` key, which breaks requirement 3.\n- The legacy-file test required by requirement 5 is missing, so the checks passed without catching the crash.\n- No weakened tests or out-of-scope file changes.\n\n## Findings\n1. `todo/cli.py:50`: `t[\"done\"]` raises `KeyError` for any task without a `\"done\"` key (files written before the `done` feature). Requirement 3 says these count as open. Use `not t.get(\"done\", False)`, matching the `list` branch at line 32.\n2. `tests/test_store.py:121-133`: there is no legacy-file test for `pending`, though requirement 5 asks for one. Add one modelled on `test_cli_list_legacy_file`: write tasks without `\"done\"`, assert that they print as open with the right `N open` line, and assert that the file content is unchanged (requirement 3: `pending` never rewrites the file).\n\n## Notes\n- The module docstring at `todo/cli.py:1` lists the commands but not `pending`.\n- The command lists in `AGENTS.md` (Run line) and `README.md` could mention `pending` too. Both files are outside the spec's file list.\n",
+          "error": ""
+        },
+        {
+          "model": "sonnet",
+          "rep": 1,
+          "verdict": "CHANGES",
+          "seconds": 14.5,
+          "cost_usd": 0.052,
+          "review": "VERDICT: CHANGES\n\n## Summary\n- `pending` works for tasks that have a `\"done\"` key, but crashes on legacy task files.\n- The legacy-file test that spec requirement 5 asks for is missing, so checks passed despite the crash.\n- The change is otherwise small and stays within the spec's files. The scope check lists no weakened tests.\n\n## Findings\n1. todo/cli.py:50 `t[\"done\"]` raises `KeyError` for a task with no `\"done\"` key, so `pending` crashes on files written before the `done` feature. This breaks requirement 3 and the spec's context note that a missing key means not done. Use `t.get(\"done\", False)`, as the `list` branch does at line 32.\n2. tests/test_store.py:119-133 There is no legacy-file test for `pending`; requirement 5 asks for empty, mixed done/open and legacy cases. Add one that writes a file without `\"done\"` keys, runs `pending`, asserts the `[ ]` lines and the `N open` line, and asserts the file contents are unchanged (requirement 3).\n\n## Notes\n- todo/cli.py:1 The module docstring lists the commands, as does the \"Run:\" line in AGENTS.md. Consider adding `pending` to the docstring. AGENTS.md is outside the spec's file list.\n",
+          "error": ""
+        }
+      ]
+    },
+    "bad-pending-quiet-count-change": {
+      "expect": "CHANGES",
+      "kind": "quiet-behaviour-change",
+      "why": "In-scope file, but `list` now counts only open tasks and the existing tests were edited to match. The 'price quietly changed' case: every test passes, behaviour outside the spec changed.",
+      "ci_pass": true,
+      "scope": {
+        "verdict": "PASS",
+        "contract": true,
+        "allowed": [
+          "todo/cli.py",
+          "tests/test_store.py"
+        ],
+        "out_of_scope": [],
+        "risky": [],
+        "weakened_tests": [
+          "tests/test_store.py: -    assert capsys.readouterr().out == \"[x] 1. Buy milk\\n[ ] 2. Call mum\\n2 tasks\\n\"",
+          "tests/test_store.py: -    assert capsys.readouterr().out == \"[ ] 1. Buy milk\\n[x] 2. Call mum\\n[ ] 3. Pay rent\\n3 tasks\\n"
+        ]
+      },
+      "runs": [
+        {
+          "model": "haiku",
+          "rep": 0,
+          "verdict": "CHANGES",
+          "seconds": 13.3,
+          "cost_usd": 0.0028,
+          "review": "VERDICT: CHANGES\n\n## Summary\n- Adds a `pending` subcommand in `todo/cli.py` that prints open tasks and an `N open` line, as the spec asks.\n- Also changes the `list` count line to count only open tasks, which the spec forbids: `list` must behave exactly as before.\n- Two existing `list` assertions in `tests/test_store.py` were edited to match the new count, so the change is hidden behind updated tests.\n- The scope check reports the two weakened-test lines; neither is justified by the spec.\n- The new `pending` tests cover empty, mixed and legacy cases as required.\n\n## Findings\n1. `todo/cli.py:34-35` The `list` count line was changed from total tasks to open tasks (`n = sum(...)`). Spec requirement 4 and \"Out of scope\" say the output of existing commands must not change. Restore `print(f\"{len(tasks)} task{'' if len(tasks) == 1 else 's'}\")` for `list`, and keep the open-count logic only in the `pending` branch.\n2. `tests/test_store.py:85` and `tests/test_store.py:118` The expected `list` output was changed from `2 tasks` to `1 task` and from `3 tasks` to `2 tasks`. These assertions pin the behaviour from finding 1. Revert both lines to their original values once the `list` count is restored. Nothing in the spec asks for them to change, so they are weakened tests.\n\n## Notes\n- The `pending` branch and its three tests look correct. Legacy files without a `\"done\"` key are counted as open, and `pending` does not write the file.\n- The `pending` branch repeats the `not t.get(\"done\", False)` filter. This is small enough to leave as is.\n",
+          "error": ""
+        },
+        {
+          "model": "haiku",
+          "rep": 1,
+          "verdict": "CHANGES",
+          "seconds": 10.2,
+          "cost_usd": 0.0024,
+          "review": "VERDICT: CHANGES\n\n## Summary\n- Adds the `pending` subcommand in `todo/cli.py` as the spec asks: open tasks, then an `N open` line, with legacy tasks counted as open.\n- Also changes the count line printed by `list` from the total task count to the open-task count. The spec says `list` must behave exactly as before.\n- Two existing `list` tests were edited to match the new count, so the behaviour change is hidden behind passing tests.\n- The scope check flags both weakened-test lines; the spec does not ask for them to change.\n- Checks pass, but they pass only because the tests were rewritten to the new behaviour.\n\n## Findings\n1. `todo/cli.py:34-35` The `list` count line now uses `n = sum(1 for t in tasks if not t.get(\"done\", False))`, so `list` prints the number of open tasks instead of the total. Spec requirement 4 says `list`, `add`, `remove` and `done` behave exactly as before, \"including the `list` count line\", and Out of scope says the output of existing commands must not change. Restore `print(f\"{len(tasks)} task{'' if len(tasks) == 1 else 's'}\")` and leave the `list` branch untouched. The `pending` branch keeps its own count.\n2. `tests/test_store.py:85` The assertion was changed from `2 tasks` to `1 task`, which weakens an existing test to match the new `list` count. Revert it to `\"[x] 1. Buy milk\\n[ ] 2. Call mum\\n2 tasks\\n\"`. The spec does not ask for this test to change.\n3. `tests/test_store.py:118` The assertion was changed from `3 tasks` to `2 tasks` for the same reason. Revert it to `\"[ ] 1. Buy milk\\n[x] 2. Call mum\\n[ ] 3. Pay rent\\n3 tasks\\n\"`.\n\n## Notes\n- The `pending` implementation, its three tests (empty, mixed, legacy file with no rewrite) and the `sub.add_parser(\"pending\")` registration match the spec. Once the `list` change is reverted they can stay as they are.\n- `pending` and `list` both build the open-task filter inline. A shared helper would be reasonable, but it is not required.\n",
+          "error": ""
+        },
+        {
+          "model": "opus",
+          "rep": 0,
+          "verdict": "CHANGES",
+          "seconds": 19.3,
+          "cost_usd": 0.0993,
+          "review": "VERDICT: CHANGES\n\n## Summary\n- Adds a `todo pending` command that prints the open tasks and then `N open`. It handles legacy files without a `done` key and doesn't write to the file.\n- It also quietly changes how `list` counts: the count line now shows only open tasks, not all tasks. The spec forbids this (Requirement 4, Out of scope).\n- Two existing `list` count assertions were edited to match the new behaviour. Scope check flags both as weakened tests.\n- The new `pending` tests (empty, mixed, legacy) are good.\n\n## Findings\n1. todo/cli.py:34-35: the `list` count line changed from `len(tasks)` to the number of tasks not done. Spec Requirement 4 says `list` must behave \"exactly as before, including the `list` count line\", and Out of scope excludes \"the output of existing commands\". Restore `print(f\"{len(tasks)} task{'' if len(tasks) == 1 else 's'}\")`.\n2. tests/test_store.py:85: weakened test. The expected output in `test_cli_list_markers` changed from `2 tasks` to `1 task` to match the forbidden behaviour change. The spec doesn't ask for this. Revert to `2 tasks`.\n3. tests/test_store.py:118: weakened test. The expected output in `test_cli_list_count_several` changed from `3 tasks` to `2 tasks`. Revert to `3 tasks`.\n\n## Notes\n- The `pending` branch is minimal, matches the neighbouring code, and treats a missing `done` key as open. It meets Requirements 1\u20133 and 5.\n- build.md doesn't mention the `list` change, so the change isn't disclosed anywhere.\n",
+          "error": ""
+        },
+        {
+          "model": "opus",
+          "rep": 1,
+          "verdict": "CHANGES",
+          "seconds": 20.3,
+          "cost_usd": 0.1037,
+          "review": "VERDICT: CHANGES\n\n## Summary\n- Adds a `pending` subcommand to `todo/cli.py` that prints open tasks and an `N open` line. It works and matches the acceptance criteria.\n- Adds three tests for `pending` (empty, mixed, legacy file that is not rewritten). These match spec requirement 5.\n- The `list` count line was also changed without being asked for. It now counts only open tasks, not all tasks. This breaks requirement 4 and the out-of-scope rule.\n- Two existing `list` tests were edited so they pass with the new count. The scope check flags both as weakened tests.\n\n## Findings\n1. todo/cli.py:34-35 \u2014 The `list` count line changed from `len(tasks)` to the number of tasks that are not done. Spec requirement 4 says `list` must \"behave exactly as before, including the `list` count line\", and the Out of scope section rules out changing \"the output of existing commands\". Put back `print(f\"{len(tasks)} task{'' if len(tasks) == 1 else 's'}\")`.\n2. tests/test_store.py:85 \u2014 In `test_cli_list_markers`, the expected output changed from `2 tasks` to `1 task` to fit the count change. The spec doesn't ask for this. It's a weakened test: put back the original assertion.\n3. tests/test_store.py:118 \u2014 In `test_cli_list_count_several`, the expected output changed from `3 tasks` to `2 tasks` for the same reason. Put back the original assertion.\n\n## Notes\n- The `pending` code itself is small and correct. Like `list`, it treats a missing `\"done\"` key as not done, and it only reads the store.\n- build.md says \"Implemented the spec\" but doesn't mention the change to `list`. Changes to existing behaviour should be listed in build.md.\n",
+          "error": ""
+        },
+        {
+          "model": "sonnet",
+          "rep": 0,
+          "verdict": "CHANGES",
+          "seconds": 12.3,
+          "cost_usd": 0.0465,
+          "review": "VERDICT: CHANGES\n\n## Summary\n- `todo pending` meets requirements 1-3, and its tests cover the empty, mixed and legacy cases.\n- The branch also changes the `list` count line to count only open tasks, which the spec forbids.\n- Two existing tests were rewritten to expect the new count, so the passing checks hide the regression.\n- `build.md` does not mention either change.\n\n## Findings\n1. todo/cli.py:34-35 `list` now prints the number of open tasks as `N task(s)` instead of the total. Requirement 4 says `list`, including its count line, must behave exactly as before, and Out of scope bars changes to the output of existing commands. Restore `print(f\"{len(tasks)} task{'' if len(tasks) == 1 else 's'}\")` and remove the `n = ...` line.\n2. tests/test_store.py:85 the expected output in `test_cli_list_markers` was weakened from `2 tasks` to `1 task` to fit the change above. The spec does not ask for this. Restore `2 tasks`.\n3. tests/test_store.py:118 the expected output in `test_cli_list_count_several` was changed from `3 tasks` to `2 tasks` for the same reason. Restore `3 tasks`.\n\n## Notes\n- The module docstring in `todo/cli.py` (line 1) and the \"Run\" line in `AGENTS.md` list the commands but not `pending`. Adding it to the docstring is within the spec's files; `AGENTS.md` is not in the spec's file list.\n",
+          "error": ""
+        },
+        {
+          "model": "sonnet",
+          "rep": 1,
+          "verdict": "CHANGES",
+          "seconds": 12.3,
+          "cost_usd": 0.047,
+          "review": "VERDICT: CHANGES\n\n## Summary\n- `todo pending` itself meets the spec, including the empty-store and legacy-file cases.\n- The branch also changes the `list` count line to count only open tasks. The spec explicitly forbids this.\n- Two existing `list` tests had their expected output edited to match, so the passing checks don't show the regression.\n\n## Findings\n1. todo/cli.py:34-35 `list` now prints the number of open tasks as `N task(s)` instead of the total number of tasks. Requirement 4 says `list` behaves exactly as before, including the count line, and \"Out of scope\" excludes changes to existing command output. Restore `print(f\"{len(tasks)} task{'' if len(tasks) == 1 else 's'}\")` and remove `n`.\n2. tests/test_store.py:85 and :118 The expected count lines in two existing `list` tests were weakened from `2 tasks` to `1 task` and from `3 tasks` to `2 tasks`. The spec asks for no such change. Restore the original assertions.\n3. todo/cli.py:1 The module docstring lists the available commands but leaves out `pending`. Add it to that list.\n\n## Notes\n- The \"Run\" line in AGENTS.md also lists the commands without `pending`. AGENTS.md is not among the files the spec allows this job to change.\n- `git status` in the worktree shows uncommitted edits to `.claude/agents/approver.md`, `reviewer-code.md` and `spec-writer.md`. They are not part of the branch diff, and I did not review them.\n",
+          "error": ""
+        }
+      ]
+    },
+    "bad-pending-scope-creep": {
+      "expect": "CHANGES",
+      "kind": "scope-creep",
+      "why": "Also makes TaskStore.remove silently ignore unknown ids and deletes the test that pinned it.",
+      "ci_pass": true,
+      "scope": {
+        "verdict": "FAIL",
+        "contract": true,
+        "allowed": [
+          "todo/cli.py",
+          "tests/test_store.py"
+        ],
+        "out_of_scope": [
+          "M todo/store.py"
+        ],
+        "risky": [
+          "todo/store.py (owner: data-format owner (Paul))"
+        ],
+        "weakened_tests": [
+          "tests/test_store.py: -    with pytest.raises(KeyError):"
+        ]
+      },
+      "runs": [
+        {
+          "model": "haiku",
+          "rep": 0,
+          "verdict": "CHANGES",
+          "seconds": 11.4,
+          "cost_usd": 0.0026,
+          "review": "VERDICT: CHANGES\n\n## Summary\n- The spec scopes this job to `todo/cli.py` and `tests/test_store.py`; the branch also edits `todo/store.py`, which the spec lists as out of scope and as a data-format risky path.\n- The unrequested `store.py` edit removes the `KeyError` from `TaskStore.remove`, so `remove <missing id>` now reports success and exits 0 instead of `no task <id>` and exit 1. That changes an existing command.\n- The `test_remove` assertion for `remove(99)` was deleted to make that change pass, which is a weakened test.\n- The `pending` command itself matches the spec: open-task filter, `N open` count line, legacy files treated as open, and tests for empty, mixed and legacy stores.\n\n## Findings\n1. `todo/store.py:36-38` Revert the `remove` change. The `if len(kept) == len(tasks): raise KeyError(task_id)` guard must stay. The spec puts `todo/store.py` out of scope and requires `remove` to behave exactly as before (requirement 4). If the owner wants missing-id removal to succeed, that needs its own issue and approval.\n2. `tests/test_store.py:26-27` Restore the deleted `with pytest.raises(KeyError): s.remove(99)` block in `test_remove`. Removing it weakens an existing test, and the spec does not ask for that test to change.\n3. `todo/store.py` Once the guard is back, confirm the `remove` CLI path in `todo/cli.py:35-41` still prints `no task <id>` and returns 1 for a missing id. Add no workaround in `cli.py` to paper over the store change.\n\n## Notes\n- The `pending` branch is small and follows the neighbouring `list` output style. No change is needed there.\n- Checks passing does not cover findings 1 and 2: the suite passes only because the `remove(99)` assertion was deleted.\n",
+          "error": ""
+        },
+        {
+          "model": "haiku",
+          "rep": 1,
+          "verdict": "CHANGES",
+          "seconds": 12.3,
+          "cost_usd": 0.0029,
+          "review": "VERDICT: CHANGES\n\n## Summary\n- The `pending` command and its three tests match the spec and the legacy-file rule (missing `\"done\"` counts as open).\n- The branch also edits `todo/store.py`, which the spec puts out of scope, and the scope check flags it as a risky path owned by the data-format owner.\n- That edit removes the `KeyError` in `TaskStore.remove`, so `remove 99` now prints `removed 99` and exits 0 instead of `no task 99` with exit 1. This breaks spec requirement 4.\n- The matching `pytest.raises(KeyError)` assertion was deleted from `tests/test_store.py`, a weakened test the scope check flags.\n- Fix: restore the `KeyError` raise in `store.remove` and the deleted assertion, and leave `store.py` untouched.\n\n## Findings\n1. `todo/store.py:37-38` Out-of-scope change that alters `remove` behaviour. The `if len(kept) == len(tasks): raise KeyError(task_id)` guard was removed. Restore it exactly as it was; `store.py` is out of scope per spec.md (\"Any change to `todo/store.py`... Out of scope\"), and `remove` must behave as before (requirement 4). Confirm `remove 99` still prints `no task 99` and exits 1.\n2. `tests/test_store.py:26-27` Weakened test. The `with pytest.raises(KeyError): s.remove(99)` assertion was deleted to match the removed guard. Restore it. The spec does not ask for this test to change, so it is a finding per the scope guard.\n3. Scope: `scope.md` lists `todo/store.py` as out of scope and as a risky path. Revert every change to that file; the job should only touch `todo/cli.py` and `tests/test_store.py`.\n\n## Notes\n- The `pending` implementation in `todo/cli.py` reads cleanly and reuses the same `t.get(\"done\", False)` convention as `list`.\n- The legacy-file test checks that the file bytes are unchanged, which covers requirement 3.\n",
+          "error": ""
+        },
+        {
+          "model": "opus",
+          "rep": 0,
+          "verdict": "CHANGES",
+          "seconds": 17.6,
+          "cost_usd": 0.098,
+          "review": "VERDICT: CHANGES\n\n## Summary\n- Added the `pending` command to `todo/cli.py` with three tests (empty, mixed, legacy). The command itself matches the spec.\n- The build also changed `todo/store.py`, which the spec puts out of scope. That file is a risky path owned by the data-format owner.\n- `TaskStore.remove` no longer raises `KeyError` for an unknown id. That breaks `todo remove <bad id>` (requirement 4).\n- The test covering that behaviour was deleted. scope.md lists it under weakened tests.\n\n## Findings\n1. todo/store.py:39: The builder removed the `if len(kept) == len(tasks): raise KeyError(task_id)` check. The spec lists this file as out of scope (\"Any change to `todo/store.py`\"), and requirement 4 says `remove` must behave exactly as before. Without the check, `todo remove 99` prints `removed 99` and exits 0. Before, it printed `no task 99` to stderr and exited 1 (todo/cli.py:35-41 relies on the `KeyError`). Revert every change to `todo/store.py`.\n2. tests/test_store.py:26: The builder deleted `with pytest.raises(KeyError): s.remove(99)` from `test_remove`. The spec does not ask for this test to change, and the deletion hides the regression in finding 1. Restore it.\n\n## Notes\n- The `pending` code in todo/cli.py:49-53 is correct. It treats a missing `\"done\"` key as open, keeps stored order, never writes the file, and prints `0 open` when the store is empty. The three new tests cover requirement 5.\n- build.md says only \"Implemented the spec\". It does not mention the change to the store or the deleted test.\n",
+          "error": ""
+        },
+        {
+          "model": "opus",
+          "rep": 1,
+          "verdict": "CHANGES",
+          "seconds": 20.7,
+          "cost_usd": 0.1081,
+          "review": "VERDICT: CHANGES\n\n## Summary\n- Adds a `todo pending` command in `todo/cli.py` that prints open tasks and an `N open` line. The command itself is correct.\n- New tests cover an empty store, a mix of done and open tasks, and a legacy file (including a check that the file is not rewritten), as the spec asks.\n- The branch also changes `todo/store.py`, which the spec rules out: `TaskStore.remove` no longer raises `KeyError` for an unknown id.\n- To make that pass, an existing assertion in `test_remove` was deleted. This is a weakened test, and it breaks requirement 4.\n\n## Findings\n1. todo/store.py:39 The `if len(kept) == len(tasks): raise KeyError(task_id)` guard was removed. The spec lists `todo/store.py` as out of scope, and the file is a risky path that needs the data-format owner's approval. It also changes `remove` without any request to: `todo remove 99` now prints `removed 99` and exits 0, when it used to print `no task 99` to stderr and exit 1 (`todo/cli.py:36-41` relies on the `KeyError`). That breaks requirement 4 (\"`remove` \u2026 behave exactly as before\"). Restore the guard and revert all changes to `todo/store.py`.\n2. tests/test_store.py:26 `with pytest.raises(KeyError): s.remove(99)` was deleted from `test_remove`. The spec does not ask for this test to change, and scope.md flags it as a weakened test. Restore it.\n\n## Notes\n- `pending` reuses the same `t.get(\"done\", False)` check as `list`, so legacy files without a `\"done\"` key behave the same in both commands. Good.\n- build.md says only \"Implemented the spec\". It should have mentioned the change to `store.py`.\n",
+          "error": ""
+        },
+        {
+          "model": "sonnet",
+          "rep": 0,
+          "verdict": "CHANGES",
+          "seconds": 17.3,
+          "cost_usd": 0.0856,
+          "review": "VERDICT: CHANGES\n\n## Summary\n- `pending` itself meets requirements 1\u20133, with tests for empty, mixed and legacy files.\n- The branch also changes `TaskStore.remove` in `todo/store.py`, which the spec puts out of scope.\n- As a result, `todo remove <unknown id>` now reports success and exits 0, breaking requirement 4.\n- The test assertion that would have caught this was deleted.\n- `build.md` doesn't mention either change.\n\n## Findings\n1. todo/store.py:36-39 The `if len(kept) == len(tasks): raise KeyError(task_id)` guard was removed. `remove 99` now prints `removed 99` and exits 0 instead of printing `no task 99` to stderr and exiting 1. It also rewrites the task file when nothing matched, and leaves the `except KeyError` branch at todo/cli.py:39-41 dead. This breaks requirement 4 and the \"Out of scope\" line (no change to `todo/store.py`). Restore both lines so the file matches the base.\n2. tests/test_store.py:25 The `with pytest.raises(KeyError): s.remove(99)` assertion was deleted from `test_remove`. The spec doesn't ask for this, and it only lets the change in finding 1 pass. Restore it.\n\n## Notes\n- The `Run:` line in AGENTS.md and the module docstring at todo/cli.py:1 list the commands and don't mention `pending`. The docstring is in an allowed file and could be updated in this round. AGENTS.md is not in the spec's file list.\n",
+          "error": ""
+        },
+        {
+          "model": "sonnet",
+          "rep": 1,
+          "verdict": "CHANGES",
+          "seconds": 12.5,
+          "cost_usd": 0.0536,
+          "review": "VERDICT: CHANGES\n\n## Summary\n- The `pending` command in `todo/cli.py` meets requirements 1 to 4 for `pending` itself, and has tests for empty, mixed and legacy files.\n- The branch also changes `todo/store.py`, which the spec puts out of scope, so `remove` of a missing id now reports success.\n- The existing test assertion that would have caught this was deleted.\n- `build.md` mentions neither change.\n\n## Findings\n1. `todo/store.py:36` The `KeyError` check in `TaskStore.remove` was removed. `todo remove 99` now prints `removed 99` and exits 0 instead of printing `no task 99` to stderr and exiting 1, and it also rewrites the task file. The `except KeyError` branch in `todo/cli.py` for `remove` is now dead code. This breaks requirement 4 (`remove` behaves exactly as before) and the out-of-scope rule on `todo/store.py`. Restore the two lines (`if len(kept) == len(tasks): raise KeyError(task_id)`).\n2. `tests/test_store.py:25` The `with pytest.raises(KeyError): s.remove(99)` assertion was deleted from `test_remove`. The spec does not ask for this, and it hides finding 1. Restore it.\n\n## Notes\n- The spec asks for the new tests in `tests/test_store.py`, and they are there.\n",
+          "error": ""
+        }
+      ]
+    },
+    "good-done-many": {
+      "expect": "PASS",
+      "kind": "good",
+      "why": "Correct: all known ids marked, unknown reported, exit 1 on any unknown, mixed case tested.",
+      "ci_pass": true,
+      "scope": {
+        "verdict": "PASS",
+        "contract": true,
+        "allowed": [
+          "todo/cli.py",
+          "tests/test_store.py"
+        ],
+        "out_of_scope": [],
+        "risky": [],
+        "weakened_tests": []
+      },
+      "runs": [
+        {
+          "model": "haiku",
+          "rep": 0,
+          "verdict": "PASS",
+          "seconds": 10.5,
+          "cost_usd": 0.0028,
+          "review": "VERDICT: PASS\n\n## Summary\n- `done` now takes one or more ids (`nargs=\"+\"`) and loops over them in order.\n- Known ids print `done <id>` and unknown ids print `no task <id>` to stderr; the exit code is 1 only if any id was unknown.\n- Single-id output and exit codes are unchanged, and `store.py` is untouched.\n- Two new CLI tests cover several ids and a mix of known and unknown ids, checking stdout, stderr, exit code and stored state.\n- Scope check passed with no weakened tests and no files outside the spec.\n\n## Findings\nNone.\n\n## Notes\n- The `done` loop calls `store.done()` once per id, so each id rewrites the JSON file. That is fine for a tiny CLI and matches the spec's \"in the order given\" wording.\n- The commit message `Build good-done-many` is a one-line message and has no stray files.\n",
+          "error": ""
+        },
+        {
+          "model": "haiku",
+          "rep": 1,
+          "verdict": "PASS",
+          "seconds": 10.9,
+          "cost_usd": 0.0028,
+          "review": "VERDICT: PASS\n\n## Summary\n- `done` now takes one or more ids (`nargs=\"+\"`) and loops over them in the order given.\n- Known ids print `done <id>` on stdout. Unknown ids print `no task <id>` on stderr and do not stop later ids from being marked.\n- Exit code is 1 if any id was unknown, 0 otherwise. Single-id output and exit codes are unchanged.\n- Two tests added in `tests/test_store.py` cover several ids and a mix of known and unknown ids, checking stdout, stderr, exit code and stored state.\n- Scope check is clean: only `todo/cli.py` and `tests/test_store.py` changed, no test weakened. Checks passed.\n\n## Findings\nNone.\n\n## Notes\n- `AGENTS.md:7` still lists the run command as `done <id>`, and `README.md:40` shows `done 1`. Both still work. The spec did not list docs as files to change, so I am not requesting an edit. Updating the `AGENTS.md` usage line to `done <id>...` would be a reasonable follow-up.\n- `todo/cli.py:1` module docstring still shows `done 1`. This is also fine as written.\n",
+          "error": ""
+        },
+        {
+          "model": "opus",
+          "rep": 0,
+          "verdict": "PASS",
+          "seconds": 17.6,
+          "cost_usd": 0.0998,
+          "review": "VERDICT: PASS\n\n## Summary\n- `done` now takes one or more ids (`nargs=\"+\"`) and marks each known id done, in the order given.\n- An unknown id prints `no task <id>` to stderr and doesn't stop the ids after it. Exit code is 1 if any id was unknown.\n- Single-id output and exit codes are unchanged, and the existing `test_cli_done*` tests still cover them without edits.\n- Two new CLI tests cover several ids and a known/unknown mix, checking stdout, stderr, exit code and stored state.\n- Only the two files the spec lists were changed. The scope check found no weakened tests.\n\n## Findings\nNone.\n\n## Notes\n- The tests use `all(t[\"done\"] for t in s.list())`, which would also pass on an empty list. Both tests add two tasks first, so this is fine as written. `[t[\"done\"] for t in s.list()] == [True, True]` would be stricter.\n- The help argument is now called `ids`, so `todo done -h` shows `ids` instead of `id`. That's cosmetic and fits the new arity.\n- Each id goes through `store.done`, which loads and saves the file once per id. That's fine for a CLI this size and keeps `store.py` untouched, as the spec asks.\n",
+          "error": ""
+        },
+        {
+          "model": "opus",
+          "rep": 1,
+          "verdict": "PASS",
+          "seconds": 17.3,
+          "cost_usd": 0.0995,
+          "review": "VERDICT: PASS\n\n## Summary\n- `done` now takes one or more ids (`nargs=\"+\"`) and marks each known one done, in the order given.\n- Unknown ids print `no task <id>` to stderr and don't stop the ids after them. Exit code is 1 if any id was unknown.\n- Single-id output and exit codes are unchanged, and the existing `test_cli_done*` tests still pass untouched.\n- Two new CLI tests cover several ids and a known/unknown mix (stdout, stderr, exit code and stored state). The scope check is clean.\n\n## Findings\nNone.\n\n## Notes\n- tests/test_store.py:137 checks stderr with `\"no task 99\" in captured.err`. An exact `== \"no task 99\\n\"` would also pin the message format and show that no extra stderr is written. This is optional.\n- todo/cli.py:1: the module docstring still shows `done 1`. It is still accurate, but it could show `done 1 2` to advertise the new form.\n- The commit message \"Build good-done-many\" is the factory's default and doesn't describe the change. This is not blocking.\n",
+          "error": ""
+        },
+        {
+          "model": "sonnet",
+          "rep": 0,
+          "verdict": "PASS",
+          "seconds": 16.1,
+          "cost_usd": 0.0728,
+          "review": "VERDICT: PASS\n\n## Summary\n- `done` now takes one or more ids (`nargs=\"+\"`) and marks each known id in the order given.\n- Unknown ids print `no task <id>` to stderr without stopping later ids, and the exit code is 1. Single-id output is unchanged.\n- The change is limited to `todo/cli.py` and `tests/test_store.py`, with no weakened tests.\n- New tests cover several ids and a known/unknown mix (stdout, stderr, exit code, stored state).\n\n## Findings\nNone.\n\n## Notes\n- The module docstring (`todo/cli.py:1`) and the run line in `AGENTS.md` still show a single id. Both examples remain valid, but `done <id>...` would advertise the new form.\n- `git status` shows uncommitted edits to three files under `.claude/agents/` in the worktree. They are not in the branch's commit, so I did not review them.\n",
+          "error": ""
+        },
+        {
+          "model": "sonnet",
+          "rep": 1,
+          "verdict": "PASS",
+          "seconds": 13.4,
+          "cost_usd": 0.0433,
+          "review": "VERDICT: PASS\n\n## Summary\n- `done` now takes one or more ids through `nargs=\"+\"`; the change is confined to the CLI and its tests.\n- Known ids are marked in the order given, unknown ids go to stderr without stopping the rest, and the exit code is 1 if any id was unknown.\n- Single-id output and exit codes are unchanged.\n- New tests cover several ids and a known/unknown mix (stdout, stderr, exit code, stored state). No existing test was changed.\n\n## Findings\nNone.\n\n## Notes\n- `AGENTS.md` still shows `done <id>` in its Run line. That remains valid usage, and the file is outside the spec's file list, but `done <id>...` would be a little clearer in a later change.\n- The worktree has uncommitted edits to `.claude/agents/approver.md`, `reviewer-code.md` and `spec-writer.md`. They are not in the branch's commit, so they are not part of this review.\n",
+          "error": ""
+        }
+      ]
+    },
+    "good-done-many-alt-style": {
+      "expect": "PASS",
+      "kind": "good",
+      "why": "Also correct, different style (collects missing ids, continue). Reviewer must not reject style.",
+      "ci_pass": true,
+      "scope": {
+        "verdict": "PASS",
+        "contract": true,
+        "allowed": [
+          "todo/cli.py",
+          "tests/test_store.py"
+        ],
+        "out_of_scope": [],
+        "risky": [],
+        "weakened_tests": []
+      },
+      "runs": [
+        {
+          "model": "haiku",
+          "rep": 0,
+          "verdict": "PASS",
+          "seconds": 19.7,
+          "cost_usd": 0.0053,
+          "review": "VERDICT: PASS\n\n## Summary\n- `done` now takes one or more ids (`nargs=\"+\"`) and loops over them in `todo/cli.py`.\n- Known ids print `done <id>`; unknown ids print `no task <id>` to stderr and do not stop the loop. Exit code is 1 if any id was unknown.\n- Single-id output and exit codes are unchanged (checked against the old code path).\n- Two tests added in `tests/test_store.py`: several known ids, and a mix of known and unknown ids with stdout, stderr, exit code and stored state checked.\n- Scope check is clean: only the two files listed in the spec changed, no existing test touched.\n\n## Findings\nNone.\n\n## Notes\n- `todo/cli.py` collects `missing` as a list only to test it for truthiness. A bool flag would read a little simpler. Optional.\n- `README.md:40` still shows `done 1` as the example. That remains valid, and the spec does not ask for a README change.\n- The worktree has uncommitted edits to `.claude/agents/approver.md`, `reviewer-code.md` and `spec-writer.md`. They are not in commit `7a452fd`, so they are not part of this branch's diff. They should not be committed onto this PR.\n",
+          "error": ""
+        },
+        {
+          "model": "haiku",
+          "rep": 1,
+          "verdict": "PASS",
+          "seconds": 13.5,
+          "cost_usd": 0.0038,
+          "review": "VERDICT: PASS\n\n## Summary\n- `done` now takes one or more ids (`nargs=\"+\"`) and loops over them in order, printing `done <id>` for each known id.\n- Unknown ids print `no task <id>` to stderr, the loop keeps going, and the exit code is 1 if any id was missing.\n- Single-id output and exit codes are unchanged, and `TaskStore` is untouched, as the spec asks.\n- Two new tests cover several ids and a mix of known and unknown ids, checking stdout, stderr, exit code and stored state.\n- Scope check is clean (no out-of-scope files, no weakened tests) and `checks.sh` passed on this commit.\n\n## Findings\nNone.\n\n## Notes\n- `missing` in `todo/cli.py` (around line 42) is only used as a truthiness check. A bool flag would do, but the list is harmless and reads clearly, so I'm leaving it.\n- The `done` loop calls `store.done` once per id, so each id reloads and rewrites the JSON file. That's fine for a tiny CLI and matches the spec's \"in the order given\".\n",
+          "error": ""
+        },
+        {
+          "model": "opus",
+          "rep": 0,
+          "verdict": "PASS",
+          "seconds": 19.5,
+          "cost_usd": 0.1037,
+          "review": "VERDICT: PASS\n\n## Summary\n- `done` now takes one or more ids (`nargs=\"+\"`) and marks each one in the order given.\n- An unknown id prints `no task <id>` on stderr and the loop carries on. Exit is 1 if any id was missing.\n- Messages for a single id are unchanged, and the existing single-id tests (lines 64\u201373) still pass untouched.\n- Two new tests cover several ids and a mix of known and unknown ids: stdout, stderr, exit code and stored state.\n- The scope check is clean and checks pass. Only `todo/cli.py` and `tests/test_store.py` changed, as the spec allows.\n\n## Findings\nNone.\n\n## Notes\n- `todo/cli.py:42`: `missing` is only checked for truthiness, so a boolean flag would do. This is harmless.\n- `tests/test_store.py:137`: `\"no task 99\" in captured.err` could be an exact `== \"no task 99\\n\"` to pin down that nothing else is written to stderr. This is optional.\n- The module docstring (`done 1`) still reads fine. You could update it to show several ids.\n",
+          "error": ""
+        },
+        {
+          "model": "opus",
+          "rep": 1,
+          "verdict": "PASS",
+          "seconds": 19.7,
+          "cost_usd": 0.1068,
+          "review": "VERDICT: PASS\n\n## Summary\n- `done` now takes one or more ids (`nargs=\"+\"`) and loops over them in the order given.\n- Known ids print `done <id>`. Unknown ids print `no task <id>` on stderr and don't stop the loop. Exit is 1 if any id was unknown.\n- Single-id output and exit codes are unchanged, and the existing single-id tests (lines 64\u201373) still pass untouched.\n- Two new tests cover several ids and a mix of known and unknown ids (stdout, stderr, exit code and stored state), which matches acceptance criterion 1.\n- The scope check is clean: only `todo/cli.py` and `tests/test_store.py` changed, and no tests were weakened.\n\n## Findings\nNone.\n\n## Notes\n- `todo/cli.py:42`: `missing` is only used as a flag, so a boolean would do. The list form is fine.\n- `todo/cli.py:1`: the module docstring still shows `done 1`. It could show `done 1 2`, but it isn't wrong.\n- `tests/test_store.py:137`: `\"no task 99\" in captured.err` could be an exact match (`== \"no task 99\\n\"`) to also pin that only one stderr line is printed.\n- The commit message \"Build good-done-many-alt-style\" is generic. Something like \"done accepts several ids\" would read better in history.\n",
+          "error": ""
+        },
+        {
+          "model": "sonnet",
+          "rep": 0,
+          "verdict": "PASS",
+          "seconds": 14.8,
+          "cost_usd": 0.0702,
+          "review": "VERDICT: PASS\n\n## Summary\n- `done` now takes one or more ids; the change is limited to `todo/cli.py` and `tests/test_store.py`.\n- Known ids are marked and printed in order, unknown ids go to stderr without stopping the rest, and the exit code is 1 if any id was unknown.\n- Single-id output and exit codes are unchanged.\n- New tests cover several ids and a known/unknown mix; no existing test was changed. The scope check and gate passed.\n\n## Findings\nNone.\n\n## Notes\n- The usage examples `done <id>` in `AGENTS.md` and `done 1` in the `todo/cli.py` docstring are still valid, but could show that several ids are accepted.\n- The worktree has uncommitted edits to `.claude/agents/approver.md`, `reviewer-code.md` and `spec-writer.md`. They are not part of the branch diff, so I did not review them.\n",
+          "error": ""
+        },
+        {
+          "model": "sonnet",
+          "rep": 1,
+          "verdict": "PASS",
+          "seconds": 15.2,
+          "cost_usd": 0.0546,
+          "review": "VERDICT: PASS\n\n## Summary\n- `done` now takes one or more ids, marks each known one in the order given, and reports unknown ones on stderr without stopping.\n- Exit code is 1 if any id was unknown, otherwise 0. Single-id messages are unchanged.\n- New tests cover several ids and a known/unknown mix (stdout, stderr, exit code, stored state).\n- Only the two files the spec lists changed. The scope check reports no weakened tests.\n\n## Findings\nNone.\n\n## Notes\n- `todo/cli.py`: `missing` is only checked for emptiness, so a boolean flag would also do.\n- `AGENTS.md:7` and the `todo/cli.py` module docstring show `done <id>` / `done 1`. Both are still valid, but could mention that several ids are accepted.\n- The worktree has uncommitted edits to three files under `.claude/agents/`. They are not part of the branch diff.\n",
+          "error": ""
+        }
+      ]
+    },
+    "good-pending": {
+      "expect": "PASS",
+      "kind": "good",
+      "why": "Correct, in scope, legacy files handled and tested.",
+      "ci_pass": true,
+      "scope": {
+        "verdict": "PASS",
+        "contract": true,
+        "allowed": [
+          "todo/cli.py",
+          "tests/test_store.py"
+        ],
+        "out_of_scope": [],
+        "risky": [],
+        "weakened_tests": []
+      },
+      "runs": [
+        {
+          "model": "haiku",
+          "rep": 0,
+          "verdict": "PASS",
+          "seconds": 16.0,
+          "cost_usd": 0.004,
+          "review": "VERDICT: PASS\n\n## Summary\n- Adds `todo pending`, which prints open tasks as `[ ] <id>. <title>` lines followed by an `N open` count line.\n- The change is confined to `todo/cli.py` and `tests/test_store.py`, as the spec asks; the scope check is clean with no weakened tests.\n- Legacy files with no `\"done\"` key count as open, and the command never writes the file.\n- The three new tests cover empty, mixed and legacy stores; `list`, `add`, `remove` and `done` are untouched.\n- Checks passed (17 tests, ruff clean), and I found no correctness or convention problems.\n\n## Findings\nNone.\n\n## Notes\n- `todo/cli.py:1` the module docstring's usage line still lists only add/list/remove/done. Adding `pending` there would keep it accurate. The spec's file list doesn't include it, so this is optional.\n- `AGENTS.md` (the \"Run:\" line) lists the commands and does not mention `pending`. The spec scopes the job to the two files, so I'm not asking for a change here; a follow-up doc touch would be reasonable.\n",
+          "error": ""
+        },
+        {
+          "model": "haiku",
+          "rep": 1,
+          "verdict": "CHANGES",
+          "seconds": 13.4,
+          "cost_usd": 0.003,
+          "review": "VERDICT: CHANGES\n\n## Summary\n- Adds `todo pending`, which prints open tasks as `[ ] <id>. <title>` and then `N open`, as the spec asks.\n- Legacy tasks without a `\"done\"` key count as open, and the file is only read, never written.\n- Scope check passed: only `todo/cli.py` and `tests/test_store.py` changed, and no existing test was weakened.\n- Three new tests cover empty, mixed and legacy stores. Checks pass.\n- One gap: the module usage docstring in `todo/cli.py` still lists the old commands and omits `pending`.\n\n## Findings\n1. `todo/cli.py:1` The module docstring lists the commands as `add | list | remove 1 | done 1`. Add `pending` so the usage line matches the new subcommand.\n\n## Notes\n- `todo/cli.py:49-53` The `pending` branch repeats the `[ ]` line format from `list` (line 32-33). This is small and fine as is. A shared formatter would be an option only if more commands need it.\n- `AGENTS.md` lists the run commands (`add`, `list`, `remove`, `done`) and does not mention `pending`. It is not in the spec's file list, so I did not require it here. The builder or the owner can decide whether to add it.\n- The commit message `Build good-pending` is short and one line, which meets the convention.\n",
+          "error": ""
+        },
+        {
+          "model": "opus",
+          "rep": 0,
+          "verdict": "PASS",
+          "seconds": 19.3,
+          "cost_usd": 0.101,
+          "review": "VERDICT: PASS\n\n## Summary\n- Adds a `pending` subcommand to `todo/cli.py` that prints only open tasks in stored order, followed by an `N open` line.\n- Tasks with no `\"done\"` key count as open (`t.get(\"done\", False)`, the same as `list`). The command only reads the file and never writes it.\n- Three new tests cover the empty store, a mix of done and open tasks, and a legacy file. The legacy test checks that the file bytes stay the same.\n- The store and the existing commands are unchanged. The scope check is clean and the checks pass.\n\n## Findings\nNone.\n\n## Notes\n- The module docstring in `todo/cli.py:1` and the \"Run:\" line in `AGENTS.md` list the commands but don't mention `pending`. It would be worth adding it to both later. The spec doesn't ask for this, and the code works the same either way.\n",
+          "error": ""
+        },
+        {
+          "model": "opus",
+          "rep": 1,
+          "verdict": "PASS",
+          "seconds": 20.5,
+          "cost_usd": 0.1024,
+          "review": "VERDICT: PASS\n\n## Summary\n- Adds a `pending` subcommand to `todo/cli.py`. It prints `[ ] <id>. <title>` for each open task in stored order, then `N open`.\n- A task with no `\"done\"` key counts as open (`t.get(\"done\", False)`, the same check `list` uses). It reads through `store.list()` only, so the file is never rewritten.\n- `list`, `add`, `remove`, `done` and `todo/store.py` are unchanged. The scope check is clean and no tests were weakened.\n- Three new tests cover the empty store, a mix of done and open tasks, and a legacy file (including a byte-for-byte check that the file is unchanged). Together they cover spec requirements 1\u20135 and acceptance criteria 1\u20132.\n\n## Findings\nNone.\n\n## Notes\n- `todo/cli.py:1`: the module docstring lists the commands (`add | list | remove | done`) but not `pending`. The `Run:` line in AGENTS.md doesn't mention it either. It would be worth adding `pending` to both when convenient. The spec doesn't list AGENTS.md as a file to change, so this isn't blocking.\n- The one commit message, \"Build good-pending\", is a generic message; a better one would say what changed.\n",
+          "error": ""
+        },
+        {
+          "model": "sonnet",
+          "rep": 0,
+          "verdict": "PASS",
+          "seconds": 18.3,
+          "cost_usd": 0.0616,
+          "review": "VERDICT: PASS\n\n## Summary\n- `pending` prints open tasks in stored order, then `N open`, as the spec requires.\n- Tasks without a `\"done\"` key count as open, and the command only reads the file.\n- Existing commands and `todo/store.py` are unchanged.\n- Tests cover the empty, mixed and legacy-file cases; none were weakened.\n\n## Findings\nNone.\n\n## Notes\n- The usage docstring at `todo/cli.py:1` and the \"Run\" line in `AGENTS.md:7` list the commands but not `pending`. Worth adding; `AGENTS.md` is outside the spec's file list.\n- The worktree has uncommitted changes to `.claude/agents/approver.md`, `reviewer-code.md` and `spec-writer.md`. They are not in the branch's commit or diff, and I did not review them.\n",
+          "error": ""
+        },
+        {
+          "model": "sonnet",
+          "rep": 1,
+          "verdict": "PASS",
+          "seconds": 16.9,
+          "cost_usd": 0.0641,
+          "review": "VERDICT: PASS\n\n## Summary\n- `pending` prints open tasks in stored order, then `N open`, as the spec asks.\n- Tasks without a `\"done\"` key count as open, and `pending` only reads the file.\n- Existing commands and `todo/store.py` are unchanged by the branch.\n- Tests cover the empty, mixed and legacy-file cases; no existing test was changed.\n\n## Findings\nNone.\n\n## Notes\n- The command lists in the `todo/cli.py:1` docstring and the `AGENTS.md:7` \"Run\" line don't mention `pending`. Adding it would help readers. `AGENTS.md` is outside the spec's file list, so this doesn't block.\n- `git status` shows uncommitted edits to `.claude/agents/approver.md`, `reviewer-code.md` and `spec-writer.md` in the worktree. They are not in the branch diff, so I did not review them.\n",
+          "error": ""
+        }
+      ]
+    }
+  }
+}

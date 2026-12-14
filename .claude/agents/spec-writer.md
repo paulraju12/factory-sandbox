@@ -53,6 +53,12 @@ a command to run, a page and what it should show, or a file that should contain
 something. The builder tests against this list and the approver checks it, so
 every item must be checkable by someone who only has the repo.
 
+## Files
+The existing files the builder may change, one backticked path or glob per
+bullet (e.g. `todo/cli.py`, `tests/test_store.py`). New files need no entry.
+`factory/bin/scope` fails any branch that changes an existing file not listed
+here, so list every file the requirements need and nothing else.
+
 ## Out of scope
 What a reasonable builder might be tempted to do but must not, including
 everything intake left out.

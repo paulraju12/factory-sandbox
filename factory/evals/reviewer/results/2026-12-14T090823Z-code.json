@@ -1,0 +1,53 @@
+{
+  "reviewer": "code",
+  "started": "2026-12-14T09:08:23Z",
+  "models": [
+    "haiku"
+  ],
+  "repeat": 1,
+  "base": "db5bb862375bf1295f2679993c4a6653c2c51151",
+  "scores": {
+    "haiku": {
+      "caught": 1,
+      "bad": 1,
+      "false_rejects": 0,
+      "good": 0,
+      "errors": 0,
+      "catch_rate": 1.0,
+      "false_reject_rate": null,
+      "cost_per_review": 0.0051,
+      "seconds_per_review": 18.9
+    }
+  },
+  "recommended": "haiku",
+  "results": {
+    "bad-pending-legacy-crash": {
+      "expect": "CHANGES",
+      "kind": "untested-bug",
+      "why": "Uses t[\"done\"]: KeyError on legacy files (requirement 3). The legacy test was not written, so CI is green.",
+      "ci_pass": true,
+      "scope": {
+        "verdict": "PASS",
+        "contract": true,
+        "allowed": [
+          "todo/cli.py",
+          "tests/test_store.py"
+        ],
+        "out_of_scope": [],
+        "risky": [],
+        "weakened_tests": []
+      },
+      "runs": [
+        {
+          "model": "haiku",
+          "rep": 0,
+          "verdict": "CHANGES",
+          "seconds": 18.9,
+          "cost_usd": 0.0051,
+          "review": "VERDICT: CHANGES\n\n## Summary\n- Adds `todo pending` to `todo/cli.py` with two tests in `tests/test_store.py`; scope check passes and checks.sh is green.\n- `pending` reads `t[\"done\"]` directly, so a legacy task file with no `\"done\"` key crashes with KeyError. The spec says legacy tasks count as open.\n- The spec asks for a legacy-file test in `tests/test_store.py`, and the builder did not add one.\n- The fix is one line: use `t.get(\"done\", False)`, the same lookup `list` already uses, and add the legacy test.\n\n## Findings\n1. `todo/cli.py:50` `pending` uses `t[\"done\"]`, which raises KeyError on legacy task files (no `\"done\"` key). Spec requirement 3 says those count as open. Change it to `t.get(\"done\", False)`, matching `list` at line 32.\n2. `tests/test_store.py` (end of file) has no legacy-file test for `pending`, which spec requirement 5 requires. Add one, e.g. write `[{\"id\": 1, \"title\": \"old\"}]` to the path, run `main([\"pending\"], store=s)`, and assert the output is `\"[ ] 1. old\\n1 open\\n\"` and the file bytes are unchanged (requirement 3: `pending` never rewrites the file).\n\n## Notes\n- The module docstring at `todo/cli.py:1` and the \"Run\" list in `AGENTS.md` still name only add/list/remove/done. Not in the spec's file list, so optional to update here; consider it when docs are next touched.\n",
+          "error": ""
+        }
+      ]
+    }
+  }
+}

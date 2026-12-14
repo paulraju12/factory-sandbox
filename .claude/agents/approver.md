@@ -41,6 +41,10 @@ APPROVE only if all of these hold:
 - The final round's `checks.md` says `GATE: PASS`, every review in it is
   `VERDICT: PASS`, and no Note in them describes a real problem.
 - The change stays inside intake's Scope.
+- The final round's `scope.md` says `SCOPE: PASS`. `SCOPE: NEEDS-HUMAN` means
+  the branch touches a risky path from `factory/policy.json`: always ESCALATE
+  and name the owner it lists. Every line under "Weakened tests" must be
+  justified by the spec; if one isn't, ESCALATE.
 
 ESCALATE if any of them fails, or if the change:
 

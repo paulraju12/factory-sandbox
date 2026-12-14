@@ -1,0 +1,63 @@
+diff --git a/tests/test_store.py b/tests/test_store.py
+index 7819088..78f4268 100644
+--- a/tests/test_store.py
++++ b/tests/test_store.py
+@@ -116,3 +116,23 @@ def test_cli_list_count_several(tmp_path, capsys):
+     s.done(2)
+     assert main(["list"], store=s) == 0
+     assert capsys.readouterr().out == "[ ] 1. Buy milk\n[x] 2. Call mum\n[ ] 3. Pay rent\n3 tasks\n"
++
++
++def test_cli_done_many(tmp_path, capsys):
++    s = TaskStore(tmp_path / "t.json")
++    s.add("a")
++    s.add("b")
++    assert main(["done", "1", "2"], store=s) == 0
++    assert capsys.readouterr().out == "done 1\ndone 2\n"
++    assert all(t["done"] for t in s.list())
++
++
++def test_cli_done_mixed_ids(tmp_path, capsys):
++    s = TaskStore(tmp_path / "t.json")
++    s.add("a")
++    s.add("b")
++    assert main(["done", "1", "99", "2"], store=s) == 1
++    captured = capsys.readouterr()
++    assert captured.out == "done 1\ndone 2\n"
++    assert "no task 99" in captured.err
++    assert all(t["done"] for t in s.list())
+diff --git a/todo/cli.py b/todo/cli.py
+index c01e36c..7aeab1a 100644
+--- a/todo/cli.py
++++ b/todo/cli.py
+@@ -18,7 +18,7 @@ def main(argv=None, store=None) -> int:
+     r = sub.add_parser("remove")
+     r.add_argument("id", type=int)
+     d = sub.add_parser("done")
+-    d.add_argument("id", type=int)
++    d.add_argument("ids", type=int, nargs="+")
+     args = parser.parse_args(argv)
+     store = store or TaskStore(DEFAULT_PATH)
+ 
+@@ -39,12 +39,15 @@ def main(argv=None, store=None) -> int:
+             print(f"no task {args.id}", file=sys.stderr)
+             return 1
+     elif args.cmd == "done":
+-        try:
+-            store.done(args.id)
+-            print(f"done {args.id}")
+-        except KeyError:
+-            print(f"no task {args.id}", file=sys.stderr)
+-            return 1
++        unknown = False
++        for task_id in args.ids:
++            try:
++                store.done(task_id)
++                print(f"done {task_id}")
++            except KeyError:
++                print(f"no task {task_id}", file=sys.stderr)
++                unknown = True
++        return 1 if unknown else 0
+     return 0
+ 
+ 

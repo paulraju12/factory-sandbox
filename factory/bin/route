@@ -14,6 +14,9 @@ import sys
 from pathlib import Path
 
 FACTORY = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(FACTORY))
+import guardlib  # noqa: E402
+
 CONFIG = json.loads((FACTORY / "config.json").read_text())
 
 
@@ -40,6 +43,11 @@ def main(argv):
         if extra is None:
             die(f"surface {surface!r} isn't in config.json surface_reviewers ({', '.join(CONFIG['surface_reviewers'])})")
         reviewers.update(extra)
+    # Repo policy + reviewer eval (factory/guardlib.py): drop reviewers for
+    # surfaces this repo doesn't have, and raise each model to its eval floor.
+    reviewers, notes = guardlib.apply_policy(reviewers, intake["surfaces"], guardlib.load_policy(FACTORY))
+    for note in notes:
+        print(f"{job_id}: {note}")
     agents = {"reviewers": reviewers}
     res = subprocess.run([job_bin, "agents", job_id, json.dumps(agents)], capture_output=True, text=True)
     if res.returncode != 0:
